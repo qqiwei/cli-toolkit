@@ -18,8 +18,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: install
@@ -34,8 +34,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - name: install build tools
@@ -52,7 +52,7 @@ jobs:
           /tmp/pomo-venv/bin/python -m pip install dist/*.whl
           POMO_DB=/tmp/pomo-smoke.db /tmp/pomo-venv/bin/pomo --version
           POMO_DB=/tmp/pomo-smoke.db /tmp/pomo-venv/bin/pomo --lang zh | head -1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -66,7 +66,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
