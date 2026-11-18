@@ -139,6 +139,20 @@ def confirm(question: str) -> bool:
     return answer.strip().lower() in {"y", "yes"}
 
 
+def confirm_flow(question: str) -> str:
+    """Ask how to end a flow: ``done``, ``skip`` or ``cancel``."""
+    try:
+        answer = input(f"{question} ").strip().lower()
+    except EOFError:
+        print()
+        return "cancel"
+    if answer in {"y", "yes", "是", "done", "完成"}:
+        return "done"
+    if answer in {"s", "skip", "跳过"}:
+        return "skip"
+    return "cancel"
+
+
 def cmd_kill(conn: sqlite3.Connection) -> int:
     running = session.get_running(conn)
     if not running:
@@ -146,28 +160,31 @@ def cmd_kill(conn: sqlite3.Connection) -> int:
         return 1
 
     print(session.format_running(running))
-    question = tr("kill.flow_confirm") if running.get("flow") else tr("kill.confirm")
+    is_flow = bool(running.get("flow"))
     try:
-        confirmed = confirm(question)
+        if is_flow:
+            choice = confirm_flow(tr("kill.flow_confirm"))
+        else:
+            choice = "done" if confirm(tr("kill.confirm")) else "cancel"
     except KeyboardInterrupt:
         print("\n" + tr("kill.cancelled"))
         return 130
-    if not confirmed:
+    if choice == "cancel":
         print(tr("kill.cancelled"))
         return 0
 
-    killed = session.kill(conn)
+    complete = choice != "skip"
+    if is_flow:
+        killed = session.kill(conn, complete=complete)
+    else:
+        killed = session.kill(conn)
     if not killed:
         print(tr("kill.none"))
         return 1
+
     if killed.get("flow"):
-        print(
-            "■ "
-            + tr(
-                "kill.flow_stopped",
-                elapsed=killed.get("elapsed", 0.0),
-            )
-        )
+        key = "kill.flow_stopped" if complete else "kill.flow_skipped"
+        print("■ " + tr(key, elapsed=killed.get("elapsed", 0.0)))
     else:
         print(
             "■ "

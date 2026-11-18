@@ -239,12 +239,12 @@ def _terminate(pid: int) -> None:
                 pass
 
 
-def kill(conn: sqlite3.Connection) -> Optional[dict]:
+def kill(conn: sqlite3.Connection, complete: bool = True) -> Optional[dict]:
     """Terminate the running session.
 
-    A pomodoro keeps ``done = 0`` (it was aborted); a flow is the normal way
-    to finish, so its actual elapsed minutes are recorded and it is marked
-    done.
+    A pomodoro keeps ``done = 0`` (it was aborted).  A flow stores its actual
+    elapsed minutes; ``complete=True`` marks it done, while ``complete=False``
+    skips it and keeps ``done = 0`` so statistics ignore it.
     """
     running = get_running(conn)
     if not running:
@@ -256,10 +256,10 @@ def kill(conn: sqlite3.Connection) -> Optional[dict]:
 
     if running.get("flow"):
         minutes = max(0.0, (db.now() - running["at"]).total_seconds() / 60.0)
-        db.finish_flow(conn, running["id"], minutes)
+        db.finish_flow(conn, running["id"], minutes, done=complete)
         running["mins"] = minutes
         running["elapsed"] = minutes
-        running["done"] = 1
+        running["done"] = 1 if complete else 0
 
     _clear(conn)
     return running
@@ -340,6 +340,10 @@ def format_today(conn: sqlite3.Connection, day: Optional[datetime] = None) -> st
                 elapsed = max(0.0, (db.now() - begin).total_seconds() / 60.0)
                 end_text = "..."
                 label = tr("today.flow_running", elapsed=elapsed)
+            elif float(row["mins"]) > 0:
+                end = begin + timedelta(minutes=float(row["mins"]))
+                end_text = end.strftime("%H:%M")
+                label = tr("today.flow_skipped", mins=fmt_minutes(float(row["mins"])))
             else:
                 end_text = "?"
                 label = tr("today.flow_unfinished")

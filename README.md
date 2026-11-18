@@ -173,7 +173,7 @@ What can be completed:
 | `pomo 90m` / `pomo 1.5h` / `pomo 1h30m` | durations accept `h` / `m` right after the number |
 | `pomo 25 -t study -m "read chapter 3"` | attach a tag and a mark |
 | `pomo -f` / `pomo --flow` | start an open-ended flow; stop it with `pomo -k` |
-| `pomo -k` | show the running session, ask `[y/N]`, and stop only on yes. A stopped flow is recorded with its actual minutes (`done = 1`); an aborted pomodoro stays unfinished (`done = 0`) |
+| `pomo -k` | show the running session, then ask. A pomodoro uses `[y/N]`; a flow offers `y=complete`, `s=skip`, `N=cancel`. Completed flows store their actual minutes (`done = 1`); skipped flows and aborted pomodoros stay `done = 0` and are excluded from statistics and `days` |
 | `pomo -l` | last week, grouped by tag |
 | `pomo -l 2w` / `pomo -l 1m` | last 2 weeks / last month (`m` = month, `w` = week) |
 | `pomo -l 2,s` | ranges >= 2 weeks also print the `days` hourly histogram, grouped by state |
@@ -193,15 +193,17 @@ What can be completed:
   `notify-send --wait --action=...` (the send-notify protocol); both require a
   click on OK. That click sets `done = 1`.
 * `pomo -f` starts an **open-ended flow**: there is no target, no countdown and
-  no popup. Stop it with `pomo -k`; the actual elapsed minutes are written to
-  `mins` and the record is marked done.
+  no popup. `pomo -k` then offers three choices: `y` completes the flow
+  (actual minutes + `done = 1`), `s` skips it (actual minutes are kept for the
+  record, but `done = 0` so it is not counted), and `N` cancels and keeps it
+  running.
 * Only one pomodoro or flow may run system-wide. Starting another prints the
   running one's mode, elapsed time, tag and mark (the same renderer is used by
   bare `pomo` and by `-k`).
-* `pomo -k` shows the details, then asks `[y/N]` in the terminal. Only
-  `y/yes/是` terminates; Enter, `n`, or EOF (non-interactive / piped stdin)
-  cancel and the session keeps running. Stopping a pomodoro early leaves it
-  unfinished; stopping a flow completes it.
+* `pomo -k` shows the details, then asks in the terminal. For a pomodoro,
+  `[y/N]` either aborts it (`done = 0`) or keeps it running. For a flow,
+  `y` completes it, `s` skips it (`done = 0`), and `N` cancels. Enter, other
+  input, or EOF (non-interactive / piped stdin) count as cancel.
 * The background log sits next to the database (`pomo.log`); useful when
   debugging popups.
 
@@ -241,10 +243,10 @@ Schema:
 CREATE TABLE pomos (
   id        TEXT PRIMARY KEY,   -- uuid, easy to look up / delete
   at        TEXT NOT NULL,      -- start time
-  mins      REAL NOT NULL,      -- target for a pomo, actual minutes for a stopped flow
+  mins      REAL NOT NULL,      -- target for a pomo, actual minutes for a closed flow (done or skipped)
   tag       TEXT,
   mark      TEXT,
-  done      INTEGER NOT NULL DEFAULT 0,   -- 1 after the popup click or stopping a flow
+  done      INTEGER NOT NULL DEFAULT 0,   -- 1 after the popup click or completing a flow
   flow      INTEGER NOT NULL DEFAULT 0,   -- 1 for an open-ended flow
   days_done INTEGER NOT NULL DEFAULT 0    -- 1 once folded into the days table
 );
@@ -277,6 +279,10 @@ boundary or midnight splits into adjacent buckets), then the row is marked
 This flag matters for flows: a flow can start before other records and finish
 much later, so completion order is not the same as start order. Old databases
 are migrated automatically; the previous cursor is converted into the flag.
+
+A skipped flow keeps its real minutes in `mins` so today/unfinished views can
+show them, but `done = 0` keeps it out of the summary and out of `days`
+(`days_done` stays 0).
 
 ### Inspecting / editing the database directly
 
@@ -316,9 +322,9 @@ The next `pomo -l` re-splits every completed record into `days`. When editing
 
 ### What the statistics count
 
-* Only `done = 1` records are counted. A stopped flow contributes its actual
-  minutes; a pomodoro aborted with `-k` stays `done = 0` and is excluded so its
-  target is not mistaken for actual time.
+* Only `done = 1` records are counted. A completed flow contributes its actual
+  minutes; a skipped flow and a pomodoro aborted with `-k` stay `done = 0` and
+  are excluded from the summary and from `days`.
 * `-l` hides unfinished sessions by default; `f` (e.g. `pomo -l 2,s,f`) lists
   the `done = 0` records after the summary, including a running flow or a flow
   that was never stopped. They are not counted in the tag/state summary or in

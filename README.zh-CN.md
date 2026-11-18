@@ -163,7 +163,7 @@ shell 当成 `pomo` 命令，所以没有补全。
 | `pomo 90m` / `pomo 1.5h` / `pomo 1h30m` | 时长可带单位 `h`、`m`（直接跟在数字后面） |
 | `pomo 25 -t study -m "读第 3 章"` | 附加 tag 与 mark |
 | `pomo -f` / `pomo --flow` | 开始一个不预设时长的 flow；用 `pomo -k` 结束 |
-| `pomo -k` | 先打印运行详情并询问 `[y/N]`，回答 yes 才停止。结束 flow 会写入实际分钟并记为完成（`done = 1`）；中止番茄则保留为未完成（`done = 0`） |
+| `pomo -k` | 先打印运行详情再询问。番茄用 `[y/N]`；flow 提供 `y=完成`、`s=跳过`、`N=取消`。完成的 flow 写入实际分钟（`done = 1`）；跳过的 flow 和中止的番茄保持 `done = 0`，不计入统计和 `days` |
 | `pomo -l` | 最近一周汇总，默认按 tag 聚类 |
 | `pomo -l 2w` / `pomo -l 1m` | 最近 2 周 / 最近 1 个月（`m` = month，`w` = week） |
 | `pomo -l 2,s` | 时间段 ≥ 2 周时输出 `days` 小时段直方图，并按 state 归类汇总 |
@@ -181,12 +181,13 @@ shell 当成 `pomo` 命令，所以没有补全。
   `notify-send --wait --action=...`（就是 send-notify 那套），都要求点击「好的」。
   点击后该行 `done` 置为 `1`。
 * `pomo -f` 开始一个**不预设时长的 flow**：没有目标、没有倒计时、不会弹窗。
-  用 `pomo -k` 结束它，实际经过的分钟会写入 `mins`，同时把记录标记为完成。
+  `pomo -k` 会给出三个选择：`y` 完成（写入实际分钟，`done = 1`）；`s` 跳过
+  （保留实际分钟用于记录，但 `done = 0`，不计入统计）；`N` 取消并继续运行。
 * 全系统同一时刻只允许一个番茄或 flow。重复启动会打印正在运行那个的模式、已走过
   时长、tag、mark（同一个渲染函数也用于不带参数的 `pomo` 和 `-k`）。
-* `pomo -k` 会先展示详情，再等你在终端回答 `[y/N]`；只有 `y/yes/是` 才停止，
-  回车、`n`、EOF（非交互/管道输入没有回答）都视为取消，会话继续。提前中止番茄会
-  保留为未完成；结束 flow 则记为完成。
+* `pomo -k` 会先展示详情，再在终端询问。番茄用 `[y/N]`：y 中止（`done = 0`），
+  N 继续运行。flow 用 `y` 完成、`s` 跳过（`done = 0`）、`N` 取消。回车、其他输入
+  或 EOF（非交互/管道输入没有回答）都视为取消。
 * 后台日志写在数据库旁边（`pomo.log`），排查弹窗问题时可看。
 
 ## 语言 / Language
@@ -222,10 +223,10 @@ export POMO_LANG=en      # 换回英文
 CREATE TABLE pomos (
   id        TEXT PRIMARY KEY,   -- uuid，便于点查点删
   at        TEXT NOT NULL,      -- 开始时间
-  mins      REAL NOT NULL,      -- 番茄的目标时长；flow 结束后是实际分钟数
+  mins      REAL NOT NULL,      -- 番茄的目标时长；flow 结束（完成或跳过）后是实际分钟数
   tag       TEXT,
   mark      TEXT,
-  done      INTEGER NOT NULL DEFAULT 0,   -- 弹窗被点击或结束 flow 后置 1
+  done      INTEGER NOT NULL DEFAULT 0,   -- 弹窗被点击或完成 flow 后置 1
   flow      INTEGER NOT NULL DEFAULT 0,   -- 1 表示不预设时长的 flow
   days_done INTEGER NOT NULL DEFAULT 0    -- 已并入 days 表后置 1
 );
@@ -256,6 +257,9 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 
 这个标记对 flow 很重要：flow 可能比其他记录更早开始、却很晚才结束，完成顺序和开始
 顺序不一致。旧数据库会自动迁移，原来的游标会转换成这个标记。
+
+跳过的 flow 会把实际分钟保留在 `mins` 里，方便今日/未完成视图显示；但 `done = 0`
+让它不进入汇总，也不进入 `days`（`days_done` 保持 0）。
 
 ### 直接查看 / 修改数据库
 
@@ -294,8 +298,8 @@ UPDATE pomos SET days_done = 0 WHERE done = 1;
 
 ### 统计口径
 
-* 只统计 `done = 1` 的记录。结束的 flow 按**实际分钟数**计入；`-k` 中止的番茄保持
-  `done = 0`，避免把目标时长当成实际时长。
+* 只统计 `done = 1` 的记录。完成的 flow 按**实际分钟数**计入；跳过的 flow 和 `-k`
+  中止的番茄保持 `done = 0`，不计入汇总，也不进入 `days`。
 * `-l` 默认不展示未完成的会话；带上 `f`（如 `pomo -l 2,s,f`）才会在汇总之后单独列出
   这些 `done = 0` 的记录，包括正在运行的 flow 和没有正常结束的 flow。它们不会计入
   tag/state 汇总和 `days`。

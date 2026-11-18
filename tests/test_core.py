@@ -302,6 +302,12 @@ class SessionTest(unittest.TestCase):
         self.assertIsNone(session.kill(self.conn))
 
 
+    def test_today_marks_a_skipped_flow(self):
+        row = db.insert_pomo(self.conn, 0.0, at=db.now(), flow=True)
+        db.finish_flow(self.conn, row["id"], 20.0, done=False)
+        text = session.format_today(self.conn)
+        self.assertIn(i18n.tr("today.flow_skipped", mins="20m"), text)
+
     def test_today_marks_a_completed_flow(self):
         row = db.insert_pomo(self.conn, 0.0, at=db.now(), flow=True)
         db.finish_flow(self.conn, row["id"], 20.0)
@@ -326,6 +332,27 @@ class SessionTest(unittest.TestCase):
         rendered = session.format_running(info)
         self.assertIn(i18n.tr("running.flow_header"), rendered)
         self.assertNotIn(i18n.tr("running.remaining"), rendered)
+
+    def test_skipping_a_flow_keeps_it_unfinished(self):
+        from unittest import mock
+
+        started = db.now() - timedelta(minutes=8)
+        row = db.insert_pomo(self.conn, 0.0, at=started, flow=True)
+        db.set_meta(self.conn, session.RUNNING_ID, row["id"])
+        db.set_meta(self.conn, session.RUNNING_PID, "4242")
+        self.conn.commit()
+
+        with mock.patch.object(session, "pid_alive", return_value=True), \
+                mock.patch.object(session, "_terminate"):
+            killed = session.kill(self.conn, complete=False)
+
+        self.assertFalse(killed["flow"] and killed["done"])
+        stored = db.get_pomo(self.conn, row["id"])
+        self.assertEqual(stored["done"], 0)
+        self.assertAlmostEqual(stored["mins"], 8.0, delta=0.5)
+        self.assertEqual(stored["days_done"], 0)
+        self.assertEqual(stats.update_days(self.conn), 0)
+        self.assertIsNone(db.get_meta(self.conn, session.RUNNING_ID))
 
     def test_kill_flow_records_elapsed_minutes_and_marks_done(self):
         from unittest import mock
@@ -540,13 +567,44 @@ class KillConfirmTest(unittest.TestCase):
         info = self._flow_info()
         killed = dict(info, done=1, mins=5.0, elapsed=5.0)
         with mock.patch.object(cli.session, "get_running", return_value=info), \
-                mock.patch.object(cli.session, "kill", return_value=killed), \
+                mock.patch.object(cli.session, "kill", return_value=killed) as kill_mock, \
                 mock.patch("builtins.input", return_value="y") as input_mock, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.cmd_kill(None), 0)
 
-        input_mock.assert_called_once_with(f"{i18n.tr('kill.flow_confirm')} [y/N] ")
+        input_mock.assert_called_once_with(f"{i18n.tr('kill.flow_confirm')} ")
+        kill_mock.assert_called_once_with(None, complete=True)
         self.assertIn(i18n.tr("kill.flow_stopped", elapsed=5.0), out.getvalue())
+
+    def test_skip_stops_a_flow_without_completing_it(self):
+        from unittest import mock
+
+        from pomo import cli
+
+        info = self._flow_info()
+        killed = dict(info, done=0, mins=5.0, elapsed=5.0)
+        with mock.patch.object(cli.session, "get_running", return_value=info), \
+                mock.patch.object(cli.session, "kill", return_value=killed) as kill_mock, \
+                mock.patch("builtins.input", return_value="s"), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.cmd_kill(None), 0)
+
+        kill_mock.assert_called_once_with(None, complete=False)
+        self.assertIn(i18n.tr("kill.flow_skipped", elapsed=5.0), out.getvalue())
+
+    def test_no_cancels_a_flow(self):
+        from unittest import mock
+
+        from pomo import cli
+
+        with mock.patch.object(cli.session, "get_running", return_value=self._flow_info()), \
+                mock.patch.object(cli.session, "kill") as kill_mock, \
+                mock.patch("builtins.input", return_value="n"), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.cmd_kill(None), 0)
+
+        kill_mock.assert_not_called()
+        self.assertIn(i18n.tr("kill.cancelled"), out.getvalue())
 
     def test_yes_kills(self):
         from unittest import mock

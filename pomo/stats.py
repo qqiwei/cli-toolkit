@@ -289,6 +289,13 @@ def _print_unfinished(conn: sqlite3.Connection, start: datetime) -> None:
                 elapsed = max(0.0, (db.now() - begin).total_seconds() / 60.0)
                 status = tr("unfinished.flow_in_progress", elapsed=elapsed)
                 end_text = "..."
+            elif float(row["mins"]) > 0:
+                planned = begin + timedelta(minutes=float(row["mins"]))
+                end_text = planned.strftime("%H:%M")
+                status = tr(
+                    "unfinished.flow_skipped",
+                    elapsed=float(row["mins"]),
+                )
             else:
                 status = tr("unfinished.flow_not_stopped")
                 end_text = "?"

@@ -190,11 +190,22 @@ def set_done(conn: sqlite3.Connection, pomo_id: str, done: bool = True) -> None:
     conn.commit()
 
 
-def finish_flow(conn: sqlite3.Connection, pomo_id: str, minutes: float) -> None:
-    """Close a flow with the actual elapsed minutes and mark it completed."""
+def finish_flow(
+    conn: sqlite3.Connection,
+    pomo_id: str,
+    minutes: float,
+    done: bool = True,
+) -> None:
+    """Close a flow with its actual minutes.
+
+    ``done=True`` is a completed flow; ``done=False`` is a skipped flow.  A
+    skipped flow keeps ``done = 0`` so it is excluded from statistics and the
+    ``days`` rollup, while its real duration is still visible in the record.
+    """
     conn.execute(
-        "UPDATE pomos SET mins = ?, done = 1, days_done = 0 WHERE id = ? AND flow = 1",
-        (max(0.0, float(minutes)), pomo_id),
+        "UPDATE pomos SET mins = ?, done = ?, days_done = 0 "
+        "WHERE id = ? AND flow = 1",
+        (max(0.0, float(minutes)), 1 if done else 0, pomo_id),
     )
     conn.commit()
 

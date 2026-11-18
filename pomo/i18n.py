@@ -30,7 +30,7 @@ MESSAGES: Mapping[str, Mapping[str, str]] = {
   pomo 90m -t study -m "review"  90 minutes with tag and mark
   pomo 1.5h                  durations accept h / m right after the number
   pomo -f                    start an open-ended flow (stop it with pomo -k)
-  pomo -k                    terminate the running pomo / stop a flow (asks y/N first)
+  pomo -k                    terminate the running pomo / stop a flow (asks first)
   pomo -l                    last week, grouped by tag
   pomo -l 2w                 last two weeks, grouped by tag
   pomo -l 1m                 last month
@@ -48,7 +48,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "help.flow": "start an open-ended flow (stop it with -k)",
         "help.mark": "free form note for this session",
         "help.tag": "category tag for this session",
-        "help.kill": "terminate the running pomo, or stop a flow",
+        "help.kill": "terminate the running pomo, or stop a flow (complete/skip)",
         "help.lookup": "summary stats, e.g. 2w / 1m / 2,s / 2,s,f (s=group by state, f=list unfinished)",
         "help.state": "switch state: workday / weekend / holiday / vacation; without a value, show it",
         "help.lang": "UI language: en (default) or zh",
@@ -84,6 +84,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "today.flow_marker": " (flow)",
         "today.flow_running": "flow in progress, {elapsed:.1f}m elapsed",
         "today.flow_unfinished": "flow, not stopped",
+        "today.flow_skipped": "flow skipped, {mins}",
         # ----------------------------------------------------------- running
         "running.header": "running pomo",
         "running.flow_header": "running flow",
@@ -107,12 +108,13 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         # -------------------------------------------------------------- kill
         "kill.none": "no pomo or flow is running.",
         "kill.confirm": "Terminate this pomo?",
-        "kill.flow_confirm": "Stop this flow?",
+        "kill.flow_confirm": "Stop this flow? [y=complete/s=skip/N=cancel]",
         "kill.cancelled": "cancelled, nothing was stopped.",
         "kill.terminated": (
             "terminated (target {mins}, elapsed {elapsed:.1f} min, record kept as unfinished)"
         ),
         "kill.flow_stopped": "flow stopped (elapsed {elapsed:.1f} min, recorded as done)",
+        "kill.flow_skipped": "flow skipped (elapsed {elapsed:.1f} min, not completed)",
         # ------------------------------------------------------------- state
         "state.blocked": "a pomo or flow is running, cannot switch state:",
         "state.history": "recent switches:",
@@ -145,6 +147,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "unfinished.not_completed": "not completed",
         "unfinished.flow_in_progress": "flow in progress {elapsed:.1f}m",
         "unfinished.flow_not_stopped": "flow, not stopped",
+        "unfinished.flow_skipped": "flow skipped {elapsed:.1f}m, not completed",
         "unfinished.flow_label": "flow",
         "unfinished.flows_note": " ({n} flow(s) without a fixed target)",
         "unfinished.flows_summary": (
@@ -181,7 +184,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
   pomo 90m -t study -m "复习"   90 分钟，带 tag 和 mark
   pomo 1.5h                 时长支持 h / m，直接跟在数字后面
   pomo -f                   开始一个不预设时长的 flow（用 -k 结束）
-  pomo -k                   终止正在运行的 pomo，或结束 flow（会先问 y/N）
+  pomo -k                   终止正在运行的 pomo，或结束 flow（会先询问）
   pomo -l                   最近一周，按 tag 汇总
   pomo -l 2w                最近两周，按 tag 汇总
   pomo -l 1m                最近一个月
@@ -198,7 +201,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "help.flow": "开始一个不预设时长的 flow（用 -k 结束）",
         "help.mark": "本次会话的备注",
         "help.tag": "本次会话的分类标签",
-        "help.kill": "终止正在运行的 pomo，或结束 flow",
+        "help.kill": "终止正在运行的 pomo，或结束 flow（完成/跳过）",
         "help.lookup": "汇总统计，如 2w / 1m / 2,s / 2,s,f（s=按 state 汇总，f=附带未完成任务）",
         "help.state": "切换状态: workday / weekend / holiday / vacation；不带值则查看当前状态",
         "help.lang": "界面语言: en（默认）或 zh",
@@ -234,6 +237,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "today.flow_marker": "（flow）",
         "today.flow_running": "flow 进行中，已过去 {elapsed:.1f} 分钟",
         "today.flow_unfinished": "flow，未正常结束",
+        "today.flow_skipped": "flow 已跳过，{mins}",
         # ----------------------------------------------------------- running
         "running.header": "正在运行的 pomo",
         "running.flow_header": "正在运行的 flow",
@@ -257,10 +261,11 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         # -------------------------------------------------------------- kill
         "kill.none": "没有正在运行的 pomo 或 flow。",
         "kill.confirm": "确认终止这个 pomo？",
-        "kill.flow_confirm": "确认结束这个 flow？",
+        "kill.flow_confirm": "结束这个 flow？[y=完成/s=跳过/N=取消]",
         "kill.cancelled": "已取消，继续运行。",
         "kill.terminated": "已终止（目标 {mins}，已走过 {elapsed:.1f} 分钟，记录保留为未完成）",
         "kill.flow_stopped": "flow 已结束（实际 {elapsed:.1f} 分钟，记为已完成）",
+        "kill.flow_skipped": "flow 已跳过（实际 {elapsed:.1f} 分钟，未完成）",
         # ------------------------------------------------------------- state
         "state.blocked": "pomo 或 flow 正在运行，无法切换状态：",
         "state.history": "最近的切换：",
@@ -287,6 +292,7 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "unfinished.not_completed": "未标记完成",
         "unfinished.flow_in_progress": "flow 进行中 {elapsed:.1f} 分钟",
         "unfinished.flow_not_stopped": "flow，未正常结束",
+        "unfinished.flow_skipped": "flow 已跳过 {elapsed:.1f} 分钟，未完成",
         "unfinished.flow_label": "flow",
         "unfinished.flows_note": "（其中 {n} 条 flow 没有固定目标）",
         "unfinished.flows_summary": "未完成的 flow（{n} 条，没有固定目标，不计入上面的汇总）",
