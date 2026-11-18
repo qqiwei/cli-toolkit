@@ -3,10 +3,10 @@
 The database lives outside the repository (see :func:`db_path`) so that it is
 never part of the git history.  It holds four tables:
 
-``pomos``   one row per pomo session (id/at/mins/tag/mark/done)
+``pomos``   one row per session (id/at/mins/tag/mark/done/flow/days_done)
 ``days``    per-day, per-hour minute buckets (day/hour/minutes)
 ``states``  state transitions (at/state)
-``meta``    small key/value store (running pid, days cursor, ...)
+``meta``    small key/value store (running id/pid, ...)
 """
 
 from __future__ import annotations
@@ -24,12 +24,14 @@ TIME_FMT = "%Y-%m-%dT%H:%M:%S"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS pomos (
-    id   TEXT PRIMARY KEY,
-    at   TEXT NOT NULL,
-    mins REAL NOT NULL,
-    tag  TEXT,
-    mark TEXT,
-    done INTEGER NOT NULL DEFAULT 0
+    id        TEXT PRIMARY KEY,
+    at        TEXT NOT NULL,
+    mins      REAL NOT NULL,
+    tag       TEXT,
+    mark      TEXT,
+    done      INTEGER NOT NULL DEFAULT 0,
+    flow      INTEGER NOT NULL DEFAULT 0,
+    days_done INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_pomos_at ON pomos(at);
 CREATE INDEX IF NOT EXISTS idx_pomos_done_at ON pomos(done, at);
@@ -97,8 +99,38 @@ def connect(path: Optional[Path] = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(target))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    _migrate(conn)
     conn.commit()
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Bring databases created before flow mode up to the current schema."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(pomos)")}
+    if "flow" not in columns:
+        conn.execute("ALTER TABLE pomos ADD COLUMN flow INTEGER NOT NULL DEFAULT 0")
+
+    if "days_done" not in columns:
+        conn.execute(
+            "ALTER TABLE pomos ADD COLUMN days_done INTEGER NOT NULL DEFAULT 0"
+        )
+        # ``days`` used to be folded up to a meta cursor.  Mark everything
+        # already covered so the new per-row flag does not double count it.
+        cursor_at = get_meta(conn, "days_cursor_at")
+        cursor_id = get_meta(conn, "days_cursor_id")
+        if cursor_at and cursor_id:
+            conn.execute(
+                "UPDATE pomos SET days_done = 1 WHERE done = 1 AND "
+                "(at < ? OR (at = ? AND id <= ?))",
+                (cursor_at, cursor_at, cursor_id),
+            )
+        elif conn.execute("SELECT 1 FROM days LIMIT 1").fetchone():
+            conn.execute("UPDATE pomos SET days_done = 1 WHERE done = 1")
+        conn.execute("DELETE FROM meta WHERE key IN ('days_cursor_at', 'days_cursor_id')")
+
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_pomos_days_done ON pomos(done, days_done)"
+    )
 
 
 # ---------------------------------------------------------------- meta helpers
@@ -131,13 +163,19 @@ def insert_pomo(
     tag: Optional[str] = None,
     mark: Optional[str] = None,
     at: Optional[datetime] = None,
+    flow: bool = False,
 ) -> sqlite3.Row:
-    """Record a pomo *before* the timer starts."""
+    """Record a session *before* the timer starts.
+
+    Flow sessions start with ``mins = 0``; :func:`finish_flow` fills in the
+    actual minutes when the user stops them.
+    """
     stamp = iso(at or now())
     pomo_id = str(uuid.uuid4())
     conn.execute(
-        "INSERT INTO pomos(id, at, mins, tag, mark, done) VALUES(?, ?, ?, ?, ?, 0)",
-        (pomo_id, stamp, float(minutes), tag or None, mark or None),
+        "INSERT INTO pomos(id, at, mins, tag, mark, done, flow, days_done) "
+        "VALUES(?, ?, ?, ?, ?, 0, ?, 0)",
+        (pomo_id, stamp, float(minutes), tag or None, mark or None, 1 if flow else 0),
     )
     conn.commit()
     return conn.execute("SELECT * FROM pomos WHERE id = ?", (pomo_id,)).fetchone()
@@ -149,6 +187,15 @@ def get_pomo(conn: sqlite3.Connection, pomo_id: str) -> Optional[sqlite3.Row]:
 
 def set_done(conn: sqlite3.Connection, pomo_id: str, done: bool = True) -> None:
     conn.execute("UPDATE pomos SET done = ? WHERE id = ?", (1 if done else 0, pomo_id))
+    conn.commit()
+
+
+def finish_flow(conn: sqlite3.Connection, pomo_id: str, minutes: float) -> None:
+    """Close a flow with the actual elapsed minutes and mark it completed."""
+    conn.execute(
+        "UPDATE pomos SET mins = ?, done = 1, days_done = 0 WHERE id = ? AND flow = 1",
+        (max(0.0, float(minutes)), pomo_id),
+    )
     conn.commit()
 
 

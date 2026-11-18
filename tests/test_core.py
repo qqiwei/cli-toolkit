@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -62,6 +63,17 @@ class CompletionTest(unittest.TestCase):
         from pomo import completion
 
         self.assertIn("90m", completion.complete_duration("9"))
+
+    def test_flow_suppresses_duration_suggestions(self):
+        from types import SimpleNamespace
+
+        from pomo import completion
+
+        self.assertEqual(
+            completion.complete_duration("", SimpleNamespace(flow=True)),
+            [],
+        )
+        self.assertIn("25", completion.complete_duration("2", SimpleNamespace(flow=False)))
 
     def test_lookup_values(self):
         from pomo import completion
@@ -150,6 +162,73 @@ class DaysTest(unittest.TestCase):
         total = self.conn.execute("SELECT SUM(minutes) AS m FROM days").fetchone()["m"]
         self.assertEqual(total, 55)
 
+    def test_update_days_folds_a_flow_completed_after_later_pomos(self):
+        at = datetime.now().replace(hour=9, minute=0, second=0)
+        first = db.insert_pomo(self.conn, 25, at=at)
+        db.set_done(self.conn, first["id"])
+        self.assertEqual(stats.update_days(self.conn), 1)
+
+        flow = db.insert_pomo(
+            self.conn,
+            0.0,
+            at=at - timedelta(hours=1),
+            flow=True,
+        )
+        db.finish_flow(self.conn, flow["id"], 40.0)
+        self.assertEqual(stats.update_days(self.conn), 1)
+        self.assertEqual(stats.update_days(self.conn), 0)
+
+        total = self.conn.execute("SELECT SUM(minutes) AS m FROM days").fetchone()["m"]
+        self.assertEqual(total, 65)
+        stored = db.get_pomo(self.conn, flow["id"])
+        self.assertEqual(stored["mins"], 40.0)
+        self.assertEqual(stored["days_done"], 1)
+
+    def test_migrates_old_pomo_table_without_double_counting_days(self):
+        path = Path(self.tmp.name) / "old.db"
+        legacy = sqlite3.connect(path)
+        legacy.executescript(
+            """
+            CREATE TABLE pomos (
+                id TEXT PRIMARY KEY,
+                at TEXT NOT NULL,
+                mins REAL NOT NULL,
+                tag TEXT,
+                mark TEXT,
+                done INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE days (
+                day TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                minutes REAL NOT NULL DEFAULT 0,
+                PRIMARY KEY (day, hour)
+            );
+            CREATE TABLE states (at TEXT PRIMARY KEY, state TEXT NOT NULL);
+            CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+            """
+        )
+        legacy.execute(
+            "INSERT INTO pomos(id, at, mins, done) "
+            "VALUES('old', '2026-03-01T09:00:00', 25, 1)"
+        )
+        legacy.execute(
+            "INSERT INTO days(day, hour, minutes) VALUES('2026-03-01', 9, 25)"
+        )
+        legacy.execute("INSERT INTO meta VALUES('days_cursor_at', '2026-03-01T09:00:00')")
+        legacy.execute("INSERT INTO meta VALUES('days_cursor_id', 'old')")
+        legacy.commit()
+        legacy.close()
+
+        conn = db.connect(path)
+        row = db.get_pomo(conn, "old")
+        self.assertEqual(row["flow"], 0)
+        self.assertEqual(row["days_done"], 1)
+        self.assertEqual(stats.update_days(conn), 0)
+        total = conn.execute("SELECT SUM(minutes) AS m FROM days").fetchone()["m"]
+        self.assertEqual(total, 25)
+        self.assertIsNone(db.get_meta(conn, "days_cursor_at"))
+        conn.close()
+
     def test_state_grouping(self):
         _, _, stamp, _ = stats.set_state(self.conn, "workday")
         row = db.insert_pomo(self.conn, 25, tag="study", at=stamp)
@@ -223,6 +302,52 @@ class SessionTest(unittest.TestCase):
         self.assertIsNone(session.kill(self.conn))
 
 
+    def test_today_marks_a_completed_flow(self):
+        row = db.insert_pomo(self.conn, 0.0, at=db.now(), flow=True)
+        db.finish_flow(self.conn, row["id"], 20.0)
+        text = session.format_today(self.conn)
+        self.assertIn(i18n.tr("today.flow_marker").strip(), text)
+        self.assertIn("20m", text)
+
+    def test_start_flow_records_an_open_ended_session(self):
+        from unittest import mock
+
+        fake = mock.Mock(pid=1234)
+        with mock.patch.object(session, "_spawn_runner", return_value=fake):
+            info = session.start(self.conn, 0.0, tag="deep", mark="notes", flow=True)
+
+        row = db.get_pomo(self.conn, info["id"])
+        self.assertEqual(row["flow"], 1)
+        self.assertEqual(row["mins"], 0.0)
+        self.assertEqual(row["done"], 0)
+        self.assertTrue(info["flow"])
+        self.assertNotIn("end_at", info)
+
+        rendered = session.format_running(info)
+        self.assertIn(i18n.tr("running.flow_header"), rendered)
+        self.assertNotIn(i18n.tr("running.remaining"), rendered)
+
+    def test_kill_flow_records_elapsed_minutes_and_marks_done(self):
+        from unittest import mock
+
+        started = db.now() - timedelta(minutes=12)
+        row = db.insert_pomo(self.conn, 0.0, at=started, flow=True)
+        db.set_meta(self.conn, session.RUNNING_ID, row["id"])
+        db.set_meta(self.conn, session.RUNNING_PID, "4242")
+        self.conn.commit()
+
+        with mock.patch.object(session, "pid_alive", return_value=True), \
+                mock.patch.object(session, "_terminate"):
+            killed = session.kill(self.conn)
+
+        self.assertTrue(killed["flow"])
+        stored = db.get_pomo(self.conn, row["id"])
+        self.assertEqual(stored["done"], 1)
+        self.assertAlmostEqual(stored["mins"], 12.0, delta=0.5)
+        self.assertEqual(stored["days_done"], 0)
+        self.assertIsNone(db.get_meta(self.conn, session.RUNNING_ID))
+
+
 class TimerTest(unittest.TestCase):
     """The background runner marks the row done after the popup is dismissed."""
 
@@ -253,7 +378,44 @@ class TimerTest(unittest.TestCase):
                 conn.close()
 
 
+    def test_flow_runner_waits_without_a_popup(self):
+        import os
+        from unittest import mock
+
+        from pomo import timer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "test.db")
+            with mock.patch.dict(os.environ, {"POMO_DB": path}):
+                conn = db.connect()
+                row = db.insert_pomo(conn, 0.0, flow=True)
+                conn.close()
+
+                with mock.patch.object(
+                    timer.db, "get_pomo", side_effect=[row, {"done": 1}]
+                ), mock.patch.object(timer.time, "sleep"), mock.patch.object(
+                    timer.notify, "notify_and_wait"
+                ) as notify_mock:
+                    self.assertEqual(timer.run(row["id"]), 0)
+
+                notify_mock.assert_not_called()
+
+
 class CliTest(unittest.TestCase):
+    def test_flow_rejects_a_duration(self):
+        from pomo import cli
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            cli.main(["-f", "25"])
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_flow_rejects_other_actions(self):
+        from pomo import cli
+
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            cli.main(["-f", "-k"])
+        self.assertEqual(caught.exception.code, 2)
+
     def test_db_path_flag(self):
         from pomo import cli
 
@@ -364,6 +526,27 @@ class KillConfirmTest(unittest.TestCase):
             self.assertEqual(cli.cmd_kill(None), 0)
 
         kill_mock.assert_not_called()
+
+    def _flow_info(self):
+        info = self._info()
+        info.update({"flow": True, "mins": 0.0, "remaining": None, "progress": None})
+        return info
+
+    def test_yes_stops_a_flow_and_records_it(self):
+        from unittest import mock
+
+        from pomo import cli
+
+        info = self._flow_info()
+        killed = dict(info, done=1, mins=5.0, elapsed=5.0)
+        with mock.patch.object(cli.session, "get_running", return_value=info), \
+                mock.patch.object(cli.session, "kill", return_value=killed), \
+                mock.patch("builtins.input", return_value="y") as input_mock, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.cmd_kill(None), 0)
+
+        input_mock.assert_called_once_with(f"{i18n.tr('kill.flow_confirm')} [y/N] ")
+        self.assertIn(i18n.tr("kill.flow_stopped", elapsed=5.0), out.getvalue())
 
     def test_yes_kills(self):
         from unittest import mock

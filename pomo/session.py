@@ -1,4 +1,4 @@
-"""Session handling: start, inspect and kill the single running pomo."""
+"""Session handling: start, inspect and stop the single running session."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ LABEL_WIDTH = 10
 
 class AlreadyRunning(RuntimeError):
     def __init__(self, info: dict):
-        super().__init__("a pomo is already running")
+        super().__init__("a session is already running")
         self.info = info
 
 
@@ -78,9 +78,16 @@ def get_running(conn: sqlite3.Connection) -> Optional[dict]:
 
 def _build_info(row: sqlite3.Row, pid: Optional[int]) -> dict:
     started = db.parse_iso(row["at"])
-    elapsed = (db.now() - started).total_seconds() / 60.0
+    elapsed = max(0.0, (db.now() - started).total_seconds() / 60.0)
     target = float(row["mins"])
-    elapsed = max(0.0, min(elapsed, max(target, 0.0)))
+    flow = bool(row["flow"])
+    if flow:
+        remaining = None
+        progress = None
+    else:
+        elapsed = min(elapsed, max(target, 0.0))
+        remaining = max(0.0, target - elapsed)
+        progress = 1.0 if target <= 0 else min(1.0, elapsed / target)
     return {
         "id": row["id"],
         "at": started,
@@ -88,9 +95,10 @@ def _build_info(row: sqlite3.Row, pid: Optional[int]) -> dict:
         "tag": row["tag"],
         "mark": row["mark"],
         "pid": pid,
+        "flow": flow,
         "elapsed": elapsed,
-        "remaining": max(0.0, target - elapsed),
-        "progress": 1.0 if target <= 0 else min(1.0, elapsed / target),
+        "remaining": remaining,
+        "progress": progress,
     }
 
 
@@ -105,6 +113,20 @@ def _row(label: str, value: str) -> str:
 
 def format_running(info: dict, header: Optional[str] = None) -> str:
     """Shared renderer used by ``pomo`` (no args), duplicate starts and ``-k``."""
+    if info.get("flow"):
+        lines = [
+            header or tr("running.flow_header"),
+            _row(tr("running.elapsed"), tr("running.elapsed_value", value=info["elapsed"])),
+            _row(tr("running.started"), info["at"].strftime("%Y-%m-%d %H:%M:%S")),
+        ]
+        if info.get("tag"):
+            lines.append(_row("tag", str(info["tag"])))
+        if info.get("mark"):
+            lines.append(_row("mark", str(info["mark"])))
+        if info.get("pid"):
+            lines.append(_row("pid", str(info["pid"])))
+        return "\n".join(lines)
+
     lines = [
         header or tr("running.header"),
         _row(
@@ -163,13 +185,20 @@ def start(
     minutes: float,
     tag: Optional[str] = None,
     mark: Optional[str] = None,
+    flow: bool = False,
 ) -> dict:
-    """Record the pomo in the database, then launch the detached timer."""
+    """Record the session in the database, then launch the detached runner."""
     running = get_running(conn)
     if running:
         raise AlreadyRunning(running)
 
-    row = db.insert_pomo(conn, minutes, tag=tag, mark=mark)
+    row = db.insert_pomo(
+        conn,
+        0.0 if flow else minutes,
+        tag=tag,
+        mark=mark,
+        flow=flow,
+    )
     try:
         proc = _spawn_runner(row["id"])
     except Exception:
@@ -181,7 +210,8 @@ def start(
     conn.commit()
 
     info = _build_info(row, proc.pid)
-    info["end_at"] = info["at"] + timedelta(minutes=float(minutes))
+    if not flow:
+        info["end_at"] = info["at"] + timedelta(minutes=float(minutes))
     return info
 
 
@@ -210,7 +240,12 @@ def _terminate(pid: int) -> None:
 
 
 def kill(conn: sqlite3.Connection) -> Optional[dict]:
-    """Terminate the running pomo (the record keeps ``done = 0``)."""
+    """Terminate the running session.
+
+    A pomodoro keeps ``done = 0`` (it was aborted); a flow is the normal way
+    to finish, so its actual elapsed minutes are recorded and it is marked
+    done.
+    """
     running = get_running(conn)
     if not running:
         return None
@@ -219,16 +254,32 @@ def kill(conn: sqlite3.Connection) -> Optional[dict]:
     if pid:
         _terminate(pid)
 
+    if running.get("flow"):
+        minutes = max(0.0, (db.now() - running["at"]).total_seconds() / 60.0)
+        db.finish_flow(conn, running["id"], minutes)
+        running["mins"] = minutes
+        running["elapsed"] = minutes
+        running["done"] = 1
+
     _clear(conn)
     return running
 
 
 def format_started(info: dict) -> str:
-    lines = [
-        tr("start.header"),
-        _row(tr("start.target"), fmt_minutes(info["mins"])),
-        _row(tr("start.end"), info["end_at"].strftime("%Y-%m-%d %H:%M:%S")),
-    ]
+    if info.get("flow"):
+        lines = [
+            tr("start.flow_header"),
+            _row(tr("start.started"), info["at"].strftime("%Y-%m-%d %H:%M:%S")),
+        ]
+        hint = tr("start.flow_pid_hint")
+    else:
+        lines = [
+            tr("start.header"),
+            _row(tr("start.target"), fmt_minutes(info["mins"])),
+            _row(tr("start.end"), info["end_at"].strftime("%Y-%m-%d %H:%M:%S")),
+        ]
+        hint = tr("start.pid_hint")
+
     if info.get("tag"):
         lines.append(_row("tag", str(info["tag"])))
     if info.get("mark"):
@@ -236,7 +287,7 @@ def format_started(info: dict) -> str:
     lines.append(
         _row(
             "pid",
-            tr("start.pid_value", pid=info["pid"], hint=tr("start.pid_hint")),
+            tr("start.pid_value", pid=info["pid"], hint=hint),
         )
     )
     return "\n".join(lines)
@@ -273,9 +324,9 @@ def format_today(conn: sqlite3.Connection, day: Optional[datetime] = None) -> st
             mins=fmt_minutes(total),
         )
     ]
+    running_id = db.get_meta(conn, "running_id")
     for row in rows:
         begin = db.parse_iso(row["at"])
-        end = begin + timedelta(minutes=float(row["mins"]))
         status = "✓" if row["done"] else "…"
         extras = []
         if row["tag"]:
@@ -283,8 +334,24 @@ def format_today(conn: sqlite3.Connection, day: Optional[datetime] = None) -> st
         if row["mark"]:
             extras.append(str(row["mark"]))
         suffix = "  " + "  ".join(extras) if extras else ""
+
+        if row["flow"] and not row["done"]:
+            if row["id"] == running_id:
+                elapsed = max(0.0, (db.now() - begin).total_seconds() / 60.0)
+                end_text = "..."
+                label = tr("today.flow_running", elapsed=elapsed)
+            else:
+                end_text = "?"
+                label = tr("today.flow_unfinished")
+            lines.append(
+                f"  {status} {begin.strftime('%H:%M')}-{end_text}  {label}{suffix}"
+            )
+            continue
+
+        end = begin + timedelta(minutes=float(row["mins"]))
+        marker = tr("today.flow_marker") if row["flow"] else ""
         lines.append(
             f"  {status} {begin.strftime('%H:%M')}-{end.strftime('%H:%M')}  "
-            f"{fmt_minutes(float(row['mins']))}{suffix}"
+            f"{fmt_minutes(float(row['mins']))}{marker}{suffix}"
         )
     return "\n".join(lines)

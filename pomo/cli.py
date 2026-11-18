@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     ).completer = completion.complete_duration
     parser.add_argument("-m", "--mark", help=tr("help.mark")).completer = completion.complete_mark
     parser.add_argument("-t", "--tag", help=tr("help.tag")).completer = completion.complete_tag
+    parser.add_argument("-f", "--flow", action="store_true", help=tr("help.flow"))
     parser.add_argument("-k", "--kill", action="store_true", help=tr("help.kill"))
     parser.add_argument(
         "-l",
@@ -103,14 +104,23 @@ def cmd_status(conn: sqlite3.Connection) -> int:
 
 
 def cmd_start(conn: sqlite3.Connection, args) -> int:
-    try:
-        minutes = parse_duration(args.duration)
-    except DurationError as exc:
-        print(f"pomo: {exc}", file=sys.stderr)
-        return 2
+    if args.flow:
+        minutes = 0.0
+    else:
+        try:
+            minutes = parse_duration(args.duration)
+        except DurationError as exc:
+            print(f"pomo: {exc}", file=sys.stderr)
+            return 2
 
     try:
-        info = session.start(conn, minutes, tag=args.tag, mark=args.mark)
+        info = session.start(
+            conn,
+            minutes,
+            tag=args.tag,
+            mark=args.mark,
+            flow=args.flow,
+        )
     except session.AlreadyRunning as exc:
         print(tr("start.duplicate"), file=sys.stderr)
         print(session.format_running(exc.info), file=sys.stderr)
@@ -136,8 +146,9 @@ def cmd_kill(conn: sqlite3.Connection) -> int:
         return 1
 
     print(session.format_running(running))
+    question = tr("kill.flow_confirm") if running.get("flow") else tr("kill.confirm")
     try:
-        confirmed = confirm(tr("kill.confirm"))
+        confirmed = confirm(question)
     except KeyboardInterrupt:
         print("\n" + tr("kill.cancelled"))
         return 130
@@ -149,14 +160,23 @@ def cmd_kill(conn: sqlite3.Connection) -> int:
     if not killed:
         print(tr("kill.none"))
         return 1
-    print(
-        "■ "
-        + tr(
-            "kill.terminated",
-            mins=fmt_minutes(killed["mins"]),
-            elapsed=killed["elapsed"],
+    if killed.get("flow"):
+        print(
+            "■ "
+            + tr(
+                "kill.flow_stopped",
+                elapsed=killed.get("elapsed", 0.0),
+            )
         )
-    )
+    else:
+        print(
+            "■ "
+            + tr(
+                "kill.terminated",
+                mins=fmt_minutes(killed["mins"]),
+                elapsed=killed["elapsed"],
+            )
+        )
     return 0
 
 
@@ -263,6 +283,10 @@ def main(argv: Optional[list] = None) -> int:
     actions = [bool(args.kill), args.lookup is not None, args.state is not None]
     if sum(actions) > 1:
         parser.error(tr("error.exclusive"))
+    if args.flow and any(actions):
+        parser.error(tr("error.flow_with_actions"))
+    if args.flow and args.duration is not None:
+        parser.error(tr("error.flow_with_duration"))
     if any(actions) and args.duration is not None:
         parser.error(tr("error.duration_with_actions"))
 
@@ -279,7 +303,7 @@ def main(argv: Optional[list] = None) -> int:
             return cmd_lookup(conn, args.lookup)
         if args.state is not None:
             return cmd_state(conn, args.state)
-        if args.duration is not None:
+        if args.flow or args.duration is not None:
             return cmd_start(conn, args)
         return cmd_status(conn)
     except KeyboardInterrupt:

@@ -91,25 +91,18 @@ def split_minutes(start: datetime, minutes: float) -> Dict[Tuple[str, int], floa
 
 
 def update_days(conn: sqlite3.Connection) -> int:
-    """Fold not-yet-covered completed pomos into the days table.
+    """Fold completed sessions that are not in the days table yet.
 
-    The cursor is the newest ``(at, id)`` pair already folded in, stored in the
-    meta table.  Returns the number of pomos that were newly covered.
+    A per-row ``days_done`` flag is used instead of a chronological cursor:
+    a flow can start before other pomos and finish much later, so completion
+    order is not the same as start order.
     """
-    cursor_at = db.get_meta(conn, "days_cursor_at", "") or ""
-    cursor_id = db.get_meta(conn, "days_cursor_id", "") or ""
-
-    latest = conn.execute(
-        "SELECT at, id FROM pomos WHERE done = 1 ORDER BY at DESC, id DESC LIMIT 1"
-    ).fetchone()
-    if latest is None or (latest["at"], latest["id"]) <= (cursor_at, cursor_id):
-        return 0
-
     rows = conn.execute(
-        "SELECT id, at, mins FROM pomos WHERE done = 1 "
-        "AND (at > ? OR (at = ? AND id > ?)) ORDER BY at, id",
-        (cursor_at, cursor_at, cursor_id),
+        "SELECT id, at, mins FROM pomos WHERE done = 1 AND days_done = 0 "
+        "ORDER BY at, id"
     ).fetchall()
+    if not rows:
+        return 0
 
     buckets: Dict[Tuple[str, int], float] = {}
     for row in rows:
@@ -118,8 +111,10 @@ def update_days(conn: sqlite3.Connection) -> int:
 
     if buckets:
         db.add_day_minutes(conn, buckets)
-    db.set_meta(conn, "days_cursor_at", latest["at"])
-    db.set_meta(conn, "days_cursor_id", latest["id"])
+    conn.executemany(
+        "UPDATE pomos SET days_done = 1 WHERE id = ?",
+        [(row["id"],) for row in rows],
+    )
     conn.commit()
     return len(rows)
 
@@ -263,11 +258,46 @@ def _print_unfinished(conn: sqlite3.Connection, start: datetime) -> None:
         return
 
     running_id = db.get_meta(conn, "running_id")
-    total = sum(float(row["mins"]) for row in rows)
-    key = "unfinished.summary_one" if len(rows) == 1 else "unfinished.summary"
-    print(tr(key, n=len(rows), mins=fmt_minutes(total)))
+    fixed = [row for row in rows if not row["flow"]]
+    flow_count = len(rows) - len(fixed)
+    total = sum(float(row["mins"]) for row in fixed)
+    if fixed:
+        key = "unfinished.summary_one" if len(rows) == 1 else "unfinished.summary"
+        summary = tr(key, n=len(rows), mins=fmt_minutes(total))
+        if flow_count:
+            summary += tr("unfinished.flows_note", n=flow_count)
+    else:
+        key = (
+            "unfinished.flows_summary_one"
+            if len(rows) == 1
+            else "unfinished.flows_summary"
+        )
+        summary = tr(key, n=len(rows))
+    print(summary)
+
     for row in rows:
         begin = db.parse_iso(row["at"])
+        extras = []
+        if row["tag"]:
+            extras.append(f"#{row['tag']}")
+        if row["mark"]:
+            extras.append(str(row["mark"]))
+        suffix = "  " + "  ".join(extras) if extras else ""
+
+        if row["flow"]:
+            if row["id"] == running_id:
+                elapsed = max(0.0, (db.now() - begin).total_seconds() / 60.0)
+                status = tr("unfinished.flow_in_progress", elapsed=elapsed)
+                end_text = "..."
+            else:
+                status = tr("unfinished.flow_not_stopped")
+                end_text = "?"
+            print(
+                f"  … {begin.strftime('%H:%M')}-{end_text}  "
+                f"{tr('unfinished.flow_label')}{suffix}  [{status}]"
+            )
+            continue
+
         planned = begin + timedelta(minutes=float(row["mins"]))
         if row["id"] == running_id:
             elapsed = min((db.now() - begin).total_seconds() / 60.0, float(row["mins"]))
@@ -278,12 +308,6 @@ def _print_unfinished(conn: sqlite3.Connection, start: datetime) -> None:
             )
         else:
             status = tr("unfinished.not_completed")
-        extras = []
-        if row["tag"]:
-            extras.append(f"#{row['tag']}")
-        if row["mark"]:
-            extras.append(str(row["mark"]))
-        suffix = "  " + "  ".join(extras) if extras else ""
         print(
             f"  … {begin.strftime('%H:%M')}-{planned.strftime('%H:%M')}  "
             f"{fmt_minutes(float(row['mins']))}{suffix}  [{status}]"

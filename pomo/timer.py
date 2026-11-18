@@ -1,4 +1,4 @@
-"""Background timer: sleeps until the pomo is due, then asks for a click."""
+"""Background runner: sleeps until a pomo is due, or waits until a flow stops."""
 
 from __future__ import annotations
 
@@ -55,6 +55,14 @@ def run(pomo_id: str) -> int:
     if row is None:
         log(tr("timer.missing", id=pomo_id))
         return 1
+
+    if row["flow"]:
+        log(tr("timer.flow_started", id=pomo_id))
+        while True:
+            time.sleep(POLL_SECONDS)
+            current = db.get_pomo(conn, pomo_id)
+            if current is None or current["done"]:
+                return 0
 
     started = db.parse_iso(row["at"])
     minutes = float(row["mins"])

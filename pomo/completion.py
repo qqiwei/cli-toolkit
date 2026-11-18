@@ -42,6 +42,9 @@ def complete_state(prefix, parsed_args=None, **kwargs) -> List[str]:
 
 
 def complete_duration(prefix, parsed_args=None, **kwargs) -> List[str]:
+    # A flow has no duration, so do not suggest numbers after -f.
+    if getattr(parsed_args, "flow", False):
+        return []
     return _filtered(DURATION_OPTIONS, prefix)
 
 

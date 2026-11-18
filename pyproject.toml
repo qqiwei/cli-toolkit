@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pomo-timer"
-version = "0.1.0"
-description = "A flow-like pomodoro timer for the command line: background timing, click-to-dismiss popups, sqlite tracking and statistics"
+version = "0.2.0"
+description = "A command-line pomodoro timer with background timing, click-to-dismiss popups, sqlite tracking and statistics"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

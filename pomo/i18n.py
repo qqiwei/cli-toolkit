@@ -25,11 +25,12 @@ MESSAGES: Mapping[str, Mapping[str, str]] = {
             "click-to-dismiss popups, sqlite tracking and statistics."
         ),
         "app.epilog": """examples:
-  pomo                       show the running pomo (if any) + today's records
+  pomo                       show the running pomo or flow (if any) + today's records
   pomo 25                    start a 25 minute pomo (background timer)
   pomo 90m -t study -m "review"  90 minutes with tag and mark
   pomo 1.5h                  durations accept h / m right after the number
-  pomo -k                    terminate the running pomo (asks y/N first)
+  pomo -f                    start an open-ended flow (stop it with pomo -k)
+  pomo -k                    terminate the running pomo / stop a flow (asks y/N first)
   pomo -l                    last week, grouped by tag
   pomo -l 2w                 last two weeks, grouped by tag
   pomo -l 1m                 last month
@@ -44,9 +45,10 @@ MESSAGES: Mapping[str, Mapping[str, str]] = {
 The database lives at ~/Library/Application Support/pomo/pomo.db (macOS) or
 $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed.""",
         "help.duration": "pomo length, minutes by default, also 90m / 1.5h",
-        "help.mark": "free form note for this pomo",
-        "help.tag": "category tag for this pomo",
-        "help.kill": "terminate the running pomo",
+        "help.flow": "start an open-ended flow (stop it with -k)",
+        "help.mark": "free form note for this session",
+        "help.tag": "category tag for this session",
+        "help.kill": "terminate the running pomo, or stop a flow",
         "help.lookup": "summary stats, e.g. 2w / 1m / 2,s / 2,s,f (s=group by state, f=list unfinished)",
         "help.state": "switch state: workday / weekend / holiday / vacation; without a value, show it",
         "help.lang": "UI language: en (default) or zh",
@@ -54,6 +56,8 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         # ------------------------------------------------------------ errors
         "error.exclusive": "-k / -l / -s cannot be combined",
         "error.duration_with_actions": "a duration cannot be combined with -k / -l / -s",
+        "error.flow_with_duration": "-f / --flow cannot be combined with a duration",
+        "error.flow_with_actions": "-f / --flow cannot be combined with -k / -l / -s",
         "error.db_open": "pomo: cannot open database {path}: {error}",
         "error.cancelled": "pomo: cancelled",
         "duration.empty": "a duration is required",
@@ -72,13 +76,17 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "state.since": " (since {at})",
         "state.default": " (default)",
         # ------------------------------------------------------------ status
-        "status.no_running": "no pomo is running. Start one with `pomo 25`.",
+        "status.no_running": "no pomo or flow is running. Start one with `pomo 25` or `pomo -f`.",
         "today.header": "today {date} ({count} records)",
         "today.header_one": "today {date} (1 record)",
-        "today.empty": "  no pomo recorded today",
+        "today.empty": "  no session recorded today",
         "today.summary": "{header}, {done} done, {mins} in total",
+        "today.flow_marker": " (flow)",
+        "today.flow_running": "flow in progress, {elapsed:.1f}m elapsed",
+        "today.flow_unfinished": "flow, not stopped",
         # ----------------------------------------------------------- running
         "running.header": "running pomo",
+        "running.flow_header": "running flow",
         "running.target": "target",
         "running.elapsed": "elapsed",
         "running.remaining": "remaining",
@@ -88,20 +96,25 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "running.elapsed_value": "{value:.1f} min",
         # ------------------------------------------------------------- start
         "start.header": "✓ pomo started",
-        "start.duplicate": "a pomo is already running, nothing started:",
+        "start.flow_header": "✓ flow started",
+        "start.duplicate": "a pomo or flow is already running, nothing started:",
+        "start.started": "started",
         "start.target": "target",
         "start.end": "ends at",
         "start.pid_hint": "(background timer; a popup asks for a click when it finishes)",
+        "start.flow_pid_hint": "(background flow; stop it with `pomo -k`)",
         "start.pid_value": "{pid} {hint}",
         # -------------------------------------------------------------- kill
-        "kill.none": "no pomo is running.",
+        "kill.none": "no pomo or flow is running.",
         "kill.confirm": "Terminate this pomo?",
-        "kill.cancelled": "cancelled, the pomo keeps running.",
+        "kill.flow_confirm": "Stop this flow?",
+        "kill.cancelled": "cancelled, nothing was stopped.",
         "kill.terminated": (
             "terminated (target {mins}, elapsed {elapsed:.1f} min, record kept as unfinished)"
         ),
+        "kill.flow_stopped": "flow stopped (elapsed {elapsed:.1f} min, recorded as done)",
         # ------------------------------------------------------------- state
-        "state.blocked": "a pomo is running, cannot switch state:",
+        "state.blocked": "a pomo or flow is running, cannot switch state:",
         "state.history": "recent switches:",
         "state.history.none": "no state switches recorded yet.",
         "state.unchanged": "state unchanged: {state}{since}, nothing written",
@@ -116,25 +129,38 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "summary.col.share": "share",
         "summary.col.bar": "bar",
         "summary.total": "TOTAL",
-        "summary.none": "  no finished pomo in the last {days:g} days",
+        "summary.none": "  no finished session in the last {days:g} days",
         "summary.no_tag": "(no tag)",
-        "unfinished.title": "unfinished tasks",
+        "unfinished.title": "unfinished sessions",
         "unfinished.none": "  no unfinished tasks in this window",
         "unfinished.summary": (
-            "unfinished tasks ({n} records, target {mins} in total, "
+            "unfinished sessions ({n} records, target {mins} in total, "
             "excluded from the summary above)"
         ),
         "unfinished.summary_one": (
-            "unfinished task ({n} record, target {mins} in total, "
+            "unfinished session ({n} record, target {mins} in total, "
             "excluded from the summary above)"
         ),
         "unfinished.in_progress": "in progress {elapsed:.1f}/{target}",
         "unfinished.not_completed": "not completed",
+        "unfinished.flow_in_progress": "flow in progress {elapsed:.1f}m",
+        "unfinished.flow_not_stopped": "flow, not stopped",
+        "unfinished.flow_label": "flow",
+        "unfinished.flows_note": " ({n} flow(s) without a fixed target)",
+        "unfinished.flows_summary": (
+            "unfinished flows ({n} records, no fixed target, "
+            "excluded from the summary above)"
+        ),
+        "unfinished.flows_summary_one": (
+            "unfinished flow (1 record, no fixed target, "
+            "excluded from the summary above)"
+        ),
         "hist.none": "  no data in the days table for this window",
         "hist.title.hour": "  days distribution ({first} ~ {last}, by natural hour)",
         "hist.title.state": "  days distribution ({first} ~ {last}, by natural hour x state)",
         # ------------------------------------------------------------- timer
         "timer.started": "timer started id={id} minutes={mins} end={end}",
+        "timer.flow_started": "flow started id={id}; stop it with pomo -k",
         "timer.missing": "pomo {id} not found, timer exits",
         "timer.marked": "pomo {id} marked done",
         "notify.title": "pomo finished - {mins}",
@@ -150,11 +176,12 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         # ---------------------------------------------------------- argparse
         "app.description": "pomo —— 命令行番茄钟：后台计时、桌面弹窗确认、sqlite 记账与统计。",
         "app.epilog": """示例:
-  pomo                      查看正在运行的 pomo（若有）+ 今日记录
+  pomo                      查看正在运行的 pomo 或 flow（若有）+ 今日记录
   pomo 25                   开始一个 25 分钟的番茄（后台计时）
   pomo 90m -t study -m "复习"   90 分钟，带 tag 和 mark
   pomo 1.5h                 时长支持 h / m，直接跟在数字后面
-  pomo -k                   终止正在运行的 pomo（会先问 y/N）
+  pomo -f                   开始一个不预设时长的 flow（用 -k 结束）
+  pomo -k                   终止正在运行的 pomo，或结束 flow（会先问 y/N）
   pomo -l                   最近一周，按 tag 汇总
   pomo -l 2w                最近两周，按 tag 汇总
   pomo -l 1m                最近一个月
@@ -168,9 +195,10 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
 数据库默认位于 ~/Library/Application Support/pomo/pomo.db（macOS）
 或 $XDG_DATA_HOME/pomo/pomo.db，可用 POMO_DB 覆盖；数据库文件不进入 git。""",
         "help.duration": "番茄时长，默认单位分钟，也可用 90m / 1.5h",
-        "help.mark": "本次 pomo 的备注",
-        "help.tag": "本次 pomo 的分类标签",
-        "help.kill": "终止正在运行的 pomo",
+        "help.flow": "开始一个不预设时长的 flow（用 -k 结束）",
+        "help.mark": "本次会话的备注",
+        "help.tag": "本次会话的分类标签",
+        "help.kill": "终止正在运行的 pomo，或结束 flow",
         "help.lookup": "汇总统计，如 2w / 1m / 2,s / 2,s,f（s=按 state 汇总，f=附带未完成任务）",
         "help.state": "切换状态: workday / weekend / holiday / vacation；不带值则查看当前状态",
         "help.lang": "界面语言: en（默认）或 zh",
@@ -178,6 +206,8 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         # ------------------------------------------------------------ errors
         "error.exclusive": "-k / -l / -s 不能同时使用",
         "error.duration_with_actions": "时长参数不能与 -k / -l / -s 混用",
+        "error.flow_with_duration": "-f / --flow 不能和时长参数一起使用",
+        "error.flow_with_actions": "-f / --flow 不能和 -k / -l / -s 一起使用",
         "error.db_open": "pomo: 无法打开数据库 {path}: {error}",
         "error.cancelled": "pomo: 操作已取消",
         "duration.empty": "时长不能为空",
@@ -196,13 +226,17 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "state.since": "（{at} 起）",
         "state.default": "（默认）",
         # ------------------------------------------------------------ status
-        "status.no_running": "当前没有正在运行的 pomo。用 `pomo 25` 开始一个 25 分钟的番茄。",
+        "status.no_running": "当前没有正在运行的 pomo 或 flow。用 `pomo 25` 开始番茄，或 `pomo -f` 开始 flow。",
         "today.header": "今日记录 {date}（{count} 条）",
         "today.header_one": "今日记录 {date}（1 条）",
-        "today.empty": "  今天还没有 pomo 记录",
+        "today.empty": "  今天还没有记录",
         "today.summary": "{header}，已完成 {done} 条，共 {mins}",
+        "today.flow_marker": "（flow）",
+        "today.flow_running": "flow 进行中，已过去 {elapsed:.1f} 分钟",
+        "today.flow_unfinished": "flow，未正常结束",
         # ----------------------------------------------------------- running
         "running.header": "正在运行的 pomo",
+        "running.flow_header": "正在运行的 flow",
         "running.target": "目标时长",
         "running.elapsed": "已经走过",
         "running.remaining": "剩余",
@@ -212,18 +246,23 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "running.elapsed_value": "{value:.1f} 分钟",
         # ------------------------------------------------------------- start
         "start.header": "✓ pomo 已开始",
-        "start.duplicate": "已有 pomo 在运行，本次未启动：",
+        "start.flow_header": "✓ flow 已开始",
+        "start.duplicate": "已有 pomo 或 flow 在运行，本次未启动：",
+        "start.started": "开始于",
         "start.target": "目标时长",
         "start.end": "结束时间",
         "start.pid_hint": "（后台计时，结束时会弹窗，点击后记为完成）",
+        "start.flow_pid_hint": "（后台 flow，用 `pomo -k` 结束）",
         "start.pid_value": "{pid}{hint}",
         # -------------------------------------------------------------- kill
-        "kill.none": "没有正在运行的 pomo。",
+        "kill.none": "没有正在运行的 pomo 或 flow。",
         "kill.confirm": "确认终止这个 pomo？",
-        "kill.cancelled": "已取消，pomo 继续运行。",
+        "kill.flow_confirm": "确认结束这个 flow？",
+        "kill.cancelled": "已取消，继续运行。",
         "kill.terminated": "已终止（目标 {mins}，已走过 {elapsed:.1f} 分钟，记录保留为未完成）",
+        "kill.flow_stopped": "flow 已结束（实际 {elapsed:.1f} 分钟，记为已完成）",
         # ------------------------------------------------------------- state
-        "state.blocked": "pomo 正在运行，无法切换状态：",
+        "state.blocked": "pomo 或 flow 正在运行，无法切换状态：",
         "state.history": "最近的切换：",
         "state.history.none": "还没有任何状态切换记录。",
         "state.unchanged": "状态未变化：{state} - {label}{since}，未写入新的切换记录",
@@ -238,19 +277,26 @@ $XDG_DATA_HOME/pomo/pomo.db; override it with POMO_DB. It is never committed."""
         "summary.col.share": "占比",
         "summary.col.bar": "分布",
         "summary.total": "合计",
-        "summary.none": "  最近 {days:g} 天没有已完成的 pomo",
+        "summary.none": "  最近 {days:g} 天没有已完成的会话",
         "summary.no_tag": "(无 tag)",
-        "unfinished.title": "未完成的任务",
+        "unfinished.title": "未完成的会话",
         "unfinished.none": "  该时间段内没有未完成的任务",
-        "unfinished.summary": "未完成的任务（{n} 条，目标合计 {mins}，不计入上面的汇总）",
-        "unfinished.summary_one": "未完成的任务（1 条，目标 {mins}，不计入上面的汇总）",
+        "unfinished.summary": "未完成的会话（{n} 条，目标合计 {mins}，不计入上面的汇总）",
+        "unfinished.summary_one": "未完成的会话（1 条，目标 {mins}，不计入上面的汇总）",
         "unfinished.in_progress": "进行中 {elapsed:.1f}/{target}",
         "unfinished.not_completed": "未标记完成",
+        "unfinished.flow_in_progress": "flow 进行中 {elapsed:.1f} 分钟",
+        "unfinished.flow_not_stopped": "flow，未正常结束",
+        "unfinished.flow_label": "flow",
+        "unfinished.flows_note": "（其中 {n} 条 flow 没有固定目标）",
+        "unfinished.flows_summary": "未完成的 flow（{n} 条，没有固定目标，不计入上面的汇总）",
+        "unfinished.flows_summary_one": "未完成的 flow（1 条，没有固定目标，不计入上面的汇总）",
         "hist.none": "  days 表在该时间段内没有数据",
         "hist.title.hour": "  days 分布（{first} ~ {last}，按自然小时段汇总）",
         "hist.title.state": "  days 分布（{first} ~ {last}，按自然小时段 × state 汇总）",
         # ------------------------------------------------------------- timer
         "timer.started": "计时器启动 id={id} 时长={mins} 结束={end}",
+        "timer.flow_started": "flow 启动 id={id}；用 pomo -k 结束",
         "timer.missing": "pomo {id} 不存在，计时器退出",
         "timer.marked": "pomo {id} 已标记完成",
         "notify.title": "pomo 完成 · {mins}",

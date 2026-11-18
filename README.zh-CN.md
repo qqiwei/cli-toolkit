@@ -2,8 +2,9 @@
 
 [English](README.md) | **简体中文**
 
-一个命令行版的 flow 式番茄钟：**后台计时**、**桌面弹窗提醒（必须点击才消失）**、
-**sqlite 记账**、**按 tag / state / 作息小时段的统计**。
+一个命令行**番茄钟**：固定时长番茄、后台计时、桌面弹窗提醒（必须点击才消失）、
+sqlite 记账，以及按 tag / state / 作息小时段的统计。另外提供不预设时长的
+`-f/--flow` 模式，适合 Flowtime 式的专注记录。
 
 - Python 3.11+，唯一依赖是 `argcomplete`（仅用于 shell 补全；导入失败时补全自动关闭，其他功能不受影响）
 - 数据只存在你本机的 sqlite 文件里，不进仓库、不上传
@@ -36,7 +37,7 @@ pip install --user pomo-timer    # 或者 pip（console scripts 默认都进 ~/.
 
 ```sh
 pomo 25                  # 开始一个 25 分钟的番茄（先写库，再起后台计时进程）
-pomo                     # 看正在跑的番茄 + 今日记录
+pomo                     # 看正在跑的番茄/flow + 今日记录
 pomo -l                  # 最近一周按 tag 的汇总
 pomo -l 2,s,f            # 两周、按 state、附带未完成任务
 ```
@@ -157,11 +158,12 @@ shell 当成 `pomo` 命令，所以没有补全。
 
 | 命令 | 说明 |
 | --- | --- |
-| `pomo` | 显示正在运行的 pomo（目标时长 / 已经走过 / tag / mark）＋ 今日记录 |
+| `pomo` | 显示正在运行的 pomo 或 flow（目标时长 / 已经走过 / tag / mark）＋ 今日记录 |
 | `pomo 25` | 开始 25 分钟的番茄，默认单位是分钟 |
 | `pomo 90m` / `pomo 1.5h` / `pomo 1h30m` | 时长可带单位 `h`、`m`（直接跟在数字后面） |
 | `pomo 25 -t study -m "读第 3 章"` | 附加 tag 与 mark |
-| `pomo -k` | 先打印运行详情并询问 `[y/N]`，回答 yes 才终止（记录保留为未完成，`done = 0`） |
+| `pomo -f` / `pomo --flow` | 开始一个不预设时长的 flow；用 `pomo -k` 结束 |
+| `pomo -k` | 先打印运行详情并询问 `[y/N]`，回答 yes 才停止。结束 flow 会写入实际分钟并记为完成（`done = 1`）；中止番茄则保留为未完成（`done = 0`） |
 | `pomo -l` | 最近一周汇总，默认按 tag 聚类 |
 | `pomo -l 2w` / `pomo -l 1m` | 最近 2 周 / 最近 1 个月（`m` = month，`w` = week） |
 | `pomo -l 2,s` | 时间段 ≥ 2 周时输出 `days` 小时段直方图，并按 state 归类汇总 |
@@ -173,14 +175,18 @@ shell 当成 `pomo` 命令，所以没有补全。
 
 ### 计时行为
 
-* 启动时**先写数据库**，再 `fork` 一个脱离终端的后台计时进程，所以可以关掉终端。
-* 计到点后弹出**模态**通知：macOS 用 `osascript display dialog`，Linux 用
+* 启动时**先写数据库**，再 `fork` 一个脱离终端的后台进程，所以可以关掉终端。
+  番茄会写入目标时长；flow 则以 `mins = 0`、`flow = 1` 开始。
+* 番茄计到点后弹出**模态**通知：macOS 用 `osascript display dialog`，Linux 用
   `notify-send --wait --action=...`（就是 send-notify 那套），都要求点击「好的」。
-  点击后该行 `done` 置为 `true`。
-* 全系统同一时刻只允许一个 pomo。重复启动会打印正在运行那一个的目标时长、已走过
+  点击后该行 `done` 置为 `1`。
+* `pomo -f` 开始一个**不预设时长的 flow**：没有目标、没有倒计时、不会弹窗。
+  用 `pomo -k` 结束它，实际经过的分钟会写入 `mins`，同时把记录标记为完成。
+* 全系统同一时刻只允许一个番茄或 flow。重复启动会打印正在运行那个的模式、已走过
   时长、tag、mark（同一个渲染函数也用于不带参数的 `pomo` 和 `-k`）。
-* `pomo -k` 会先展示该 pomo 的详情，再等你在终端回答 `[y/N]`；只有 `y/yes/是` 才终止，
-  回车、`n`、EOF（非交互/管道输入没有回答）都视为取消，pomo 继续跑。
+* `pomo -k` 会先展示详情，再等你在终端回答 `[y/N]`；只有 `y/yes/是` 才停止，
+  回车、`n`、EOF（非交互/管道输入没有回答）都视为取消，会话继续。提前中止番茄会
+  保留为未完成；结束 flow 则记为完成。
 * 后台日志写在数据库旁边（`pomo.log`），排查弹窗问题时可看。
 
 ## 语言 / Language
@@ -212,14 +218,16 @@ export POMO_LANG=en      # 换回英文
 表结构：
 
 ```sql
--- 每一次 pomo（开始计时前就写入）
+-- 每一次会话（开始计时前就写入）
 CREATE TABLE pomos (
-  id   TEXT PRIMARY KEY,   -- uuid，便于点查点删
-  at   TEXT NOT NULL,      -- 本次 pomo 开始时间
-  mins REAL NOT NULL,      -- 时长（分钟）
-  tag  TEXT,
-  mark TEXT,
-  done INTEGER NOT NULL DEFAULT 0   -- 弹窗被点击消除后置 1
+  id        TEXT PRIMARY KEY,   -- uuid，便于点查点删
+  at        TEXT NOT NULL,      -- 开始时间
+  mins      REAL NOT NULL,      -- 番茄的目标时长；flow 结束后是实际分钟数
+  tag       TEXT,
+  mark      TEXT,
+  done      INTEGER NOT NULL DEFAULT 0,   -- 弹窗被点击或结束 flow 后置 1
+  flow      INTEGER NOT NULL DEFAULT 0,   -- 1 表示不预设时长的 flow
+  days_done INTEGER NOT NULL DEFAULT 0    -- 已并入 days 表后置 1
 );
 
 -- 每天的作息统计：0-24 每个自然小时区间内的分钟数
@@ -236,16 +244,18 @@ CREATE TABLE states (
   state TEXT NOT NULL      -- workday / weekend / holiday / vacation
 );
 
--- 元信息（当前运行的 pomo、days 增量游标等）
+-- 元信息（当前运行的 id / pid 等）
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 ```
 
 ### `days` 表怎么长出来的
 
-`meta` 里存了「已经统计到哪一条记录」的游标（`days_cursor_at` ＋ `days_cursor_id`）。
-每次 `pomo -l` 都会检查主表中最新一条已完成记录是否比游标新；若有新记录，就把这些
-记录按时长**按自然小时线性切分**后累加进 `days`（跨小时、跨午夜都会拆到相邻桶里）。
-游标保证同一条记录只被统计一次。
+每次 `pomo -l` 会把所有 `done = 1` 且 `days_done = 0` 的记录并入 `days`：时长
+**按自然小时线性切分**（跨小时、跨午夜都会拆到相邻桶里），然后把该行标记为
+`days_done = 1`。逐行标记保证同一条记录只被统计一次。
+
+这个标记对 flow 很重要：flow 可能比其他记录更早开始、却很晚才结束，完成顺序和开始
+顺序不一致。旧数据库会自动迁移，原来的游标会转换成这个标记。
 
 ### 直接查看 / 修改数据库
 
@@ -276,20 +286,23 @@ DELETE FROM pomos WHERE done = 0;
 
 ```sql
 DELETE FROM days;
-DELETE FROM meta WHERE key IN ('days_cursor_at', 'days_cursor_id');
+UPDATE pomos SET days_done = 0 WHERE done = 1;
 ```
 
-下次 `pomo -l` 会把当前所有 `done = 1` 的记录重新切分回 `days`。`states` 表手动删改时
+下次 `pomo -l` 会把所有已完成记录重新切分回 `days`。`states` 表手动删改时
 注意保持时间顺序（`at` 是主键）。
 
 ### 统计口径
 
-* 只统计 `done = 1` 的记录（`-k` 中止的番茄不进统计，避免把目标时长当成实际时长）。
-* `-l` 默认不展示未完成的任务；带上 `f`（如 `pomo -l 2,s,f`）才会在汇总之后单独列出
-  这些 `done = 0` 的记录（含"进行中"的那条），它们不会计入 tag/state 汇总和 `days`。
-* 状态初始值为 `vacation`；`-s` 不能在有 pomo 运行时执行。把状态切换成当前已经生效的
+* 只统计 `done = 1` 的记录。结束的 flow 按**实际分钟数**计入；`-k` 中止的番茄保持
+  `done = 0`，避免把目标时长当成实际时长。
+* `-l` 默认不展示未完成的会话；带上 `f`（如 `pomo -l 2,s,f`）才会在汇总之后单独列出
+  这些 `done = 0` 的记录，包括正在运行的 flow 和没有正常结束的 flow。它们不会计入
+  tag/state 汇总和 `days`。
+* 状态初始值为 `vacation`；有 pomo 或 flow 运行时不能执行 `-s`。把状态切换成当前已经生效的
   那个状态时属于无操作，不会往 `states` 表里写一条无意义的记录。
 * `-l` 的聚合维度默认是 tag，带 `s` 参数时改为 state（按记录开始时刻所处的状态归档）。
+  结束的 flow 和普通番茄一样参与统计；它没有固定目标时长。
 * 范围 ≥ 2 周时额外打印 `days` 直方图：默认按小时段汇总，带 `s` 时按「小时段 × state」分层。
 
 ## 从源码开发
@@ -315,14 +328,14 @@ pomo/
   completion.py shell 补全（argcomplete）
   i18n.py      en/zh 文案字典（代码里唯一的中文来源）
   duration.py  时长解析（25 / 90m / 1.5h / 1h30m）
-  session.py   单实例检查、后台进程启动与终止、运行中信息渲染
-  timer.py     后台计时进程（_run），到点弹窗并回写 done
+  session.py   单实例检查、后台启停、flow 结束、运行中信息渲染
+  timer.py     后台进程（_run）：番茄到点弹窗，flow 等待停止
   notify.py    跨平台阻塞式通知
   stats.py     lookup 统计、days 增量与状态机
   db.py        sqlite 结构、路径与元信息
 ```
 
-版本号写在 `pyproject.toml`（`version = "0.1.0"`）；运行时 `pomo/__init__.py` 通过
+版本号写在 `pyproject.toml`（`version = "0.2.0"`）；运行时 `pomo/__init__.py` 通过
 `importlib.metadata.version("pomo-timer")` 读取安装出来的版本，源码直跑时回退到同一个字面量。
 
 ## 发布（维护者）
@@ -343,7 +356,7 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. 打 tag 并推送，workflow 会跑测试 -> 构建 -> twine check -> 上传 PyPI
-git tag v0.1.0
+git tag v0.2.0
 git push origin main --tags
 ```
 

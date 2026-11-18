@@ -2,10 +2,11 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A command-line, flow-style pomodoro timer: **background timing**,
-**click-to-dismiss desktop popups**, **sqlite bookkeeping**, and statistics by
-tag / state / hour of day. The UI is English by default; `--lang zh` switches
-it to Chinese.
+A command-line **pomodoro timer**: fixed-length sessions, background timing,
+click-to-dismiss desktop popups, sqlite bookkeeping, and statistics by
+tag / state / hour of day. It also has an open-ended `-f/--flow` mode for
+Flowtime-style sessions. The UI is English by default; `--lang zh` switches it
+to Chinese.
 
 - Python 3.11+; the only dependency is `argcomplete` (completion only — if it
   cannot be imported, completion silently turns off and everything else works)
@@ -42,7 +43,7 @@ directory, usually `~/.local/bin`).
 
 ```sh
 pomo 25                  # start a 25-minute pomo (row first, then a background timer)
-pomo                     # running pomo + today's records
+pomo                     # running pomo/flow + today's records
 pomo -l                  # last week, grouped by tag
 pomo -l 2,s,f            # two weeks, grouped by state, including unfinished tasks
 ```
@@ -167,11 +168,12 @@ What can be completed:
 
 | Command | Description |
 | --- | --- |
-| `pomo` | running pomo (target / elapsed / tag / mark) + today's records |
+| `pomo` | running pomo or flow (target / elapsed / tag / mark) + today's records |
 | `pomo 25` | start a 25-minute pomo; minutes by default |
 | `pomo 90m` / `pomo 1.5h` / `pomo 1h30m` | durations accept `h` / `m` right after the number |
 | `pomo 25 -t study -m "read chapter 3"` | attach a tag and a mark |
-| `pomo -k` | show the running pomo, ask `[y/N]`, terminate only on yes (record stays unfinished, `done = 0`) |
+| `pomo -f` / `pomo --flow` | start an open-ended flow; stop it with `pomo -k` |
+| `pomo -k` | show the running session, ask `[y/N]`, and stop only on yes. A stopped flow is recorded with its actual minutes (`done = 1`); an aborted pomodoro stays unfinished (`done = 0`) |
 | `pomo -l` | last week, grouped by tag |
 | `pomo -l 2w` / `pomo -l 1m` | last 2 weeks / last month (`m` = month, `w` = week) |
 | `pomo -l 2,s` | ranges >= 2 weeks also print the `days` hourly histogram, grouped by state |
@@ -184,17 +186,22 @@ What can be completed:
 ### Timer behavior
 
 * The database row is written **before** the timer starts; then a detached
-  background process is forked, so you can close the terminal.
-* When the target is reached it shows a **modal** notification: macOS uses
-  `osascript display dialog`, Linux uses
+  background process is forked, so you can close the terminal. A pomodoro
+  stores its target duration; a flow starts with `mins = 0` and `flow = 1`.
+* When a pomodoro reaches its target it shows a **modal** notification: macOS
+  uses `osascript display dialog`, Linux uses
   `notify-send --wait --action=...` (the send-notify protocol); both require a
   click on OK. That click sets `done = 1`.
-* Only one pomo may run system-wide. Starting another prints the running one's
-  target, elapsed time, tag and mark (the same renderer is used by bare `pomo`
-  and by `-k`).
+* `pomo -f` starts an **open-ended flow**: there is no target, no countdown and
+  no popup. Stop it with `pomo -k`; the actual elapsed minutes are written to
+  `mins` and the record is marked done.
+* Only one pomodoro or flow may run system-wide. Starting another prints the
+  running one's mode, elapsed time, tag and mark (the same renderer is used by
+  bare `pomo` and by `-k`).
 * `pomo -k` shows the details, then asks `[y/N]` in the terminal. Only
   `y/yes/是` terminates; Enter, `n`, or EOF (non-interactive / piped stdin)
-  cancel and the pomo keeps running.
+  cancel and the session keeps running. Stopping a pomodoro early leaves it
+  unfinished; stopping a flow completes it.
 * The background log sits next to the database (`pomo.log`); useful when
   debugging popups.
 
@@ -230,14 +237,16 @@ The database is **not part of the repository** (`.gitignore` ignores `*.db`).
 Schema:
 
 ```sql
--- one row per pomo (written before timing starts)
+-- one row per session (written before timing starts)
 CREATE TABLE pomos (
-  id   TEXT PRIMARY KEY,   -- uuid, easy to look up / delete
-  at   TEXT NOT NULL,      -- start time of this pomo
-  mins REAL NOT NULL,      -- duration in minutes
-  tag  TEXT,
-  mark TEXT,
-  done INTEGER NOT NULL DEFAULT 0   -- set to 1 after the popup is dismissed
+  id        TEXT PRIMARY KEY,   -- uuid, easy to look up / delete
+  at        TEXT NOT NULL,      -- start time
+  mins      REAL NOT NULL,      -- target for a pomo, actual minutes for a stopped flow
+  tag       TEXT,
+  mark      TEXT,
+  done      INTEGER NOT NULL DEFAULT 0,   -- 1 after the popup click or stopping a flow
+  flow      INTEGER NOT NULL DEFAULT 0,   -- 1 for an open-ended flow
+  days_done INTEGER NOT NULL DEFAULT 0    -- 1 once folded into the days table
 );
 
 -- per-day activity: minutes inside each natural hour, 0-24
@@ -254,18 +263,20 @@ CREATE TABLE states (
   state TEXT NOT NULL      -- workday / weekend / holiday / vacation
 );
 
--- metadata (running pomo, days cursor, ...)
+-- metadata (running id / pid, ...)
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 ```
 
 ### How the `days` table is built
 
-`meta` stores a cursor marking the newest record already folded in
-(`days_cursor_at` + `days_cursor_id`). Every `pomo -l` checks whether the
-newest completed record is newer than the cursor; if so, those records are
-**split linearly across natural hours** and added to `days` (crossing an hour
-boundary or midnight splits into the adjacent buckets). The cursor guarantees
-each record is counted once.
+Every `pomo -l` folds each completed record with `days_done = 0` into `days`:
+the minutes are **split linearly across natural hours** (crossing an hour
+boundary or midnight splits into adjacent buckets), then the row is marked
+`days_done = 1`. The per-row flag guarantees each record is counted once.
+
+This flag matters for flows: a flow can start before other records and finish
+much later, so completion order is not the same as start order. Old databases
+are migrated automatically; the previous cursor is converted into the flag.
 
 ### Inspecting / editing the database directly
 
@@ -297,24 +308,27 @@ from it. Rebuild it after such edits:
 
 ```sql
 DELETE FROM days;
-DELETE FROM meta WHERE key IN ('days_cursor_at', 'days_cursor_id');
+UPDATE pomos SET days_done = 0 WHERE done = 1;
 ```
 
-The next `pomo -l` re-splits every `done = 1` record into `days`. When editing
+The next `pomo -l` re-splits every completed record into `days`. When editing
 `states` by hand, keep time order (`at` is the primary key).
 
 ### What the statistics count
 
-* Only `done = 1` records are counted (`-k` aborted pomos are excluded so the
-  target duration is not mistaken for actual time).
-* `-l` hides unfinished tasks by default; `f` (e.g. `pomo -l 2,s,f`) lists the
-  `done = 0` records after the summary (including the "in progress" one).
-  They are not counted in the tag/state summary or in `days`.
-* The initial state is `vacation`; `-s` is blocked while a pomo is running.
+* Only `done = 1` records are counted. A stopped flow contributes its actual
+  minutes; a pomodoro aborted with `-k` stays `done = 0` and is excluded so its
+  target is not mistaken for actual time.
+* `-l` hides unfinished sessions by default; `f` (e.g. `pomo -l 2,s,f`) lists
+  the `done = 0` records after the summary, including a running flow or a flow
+  that was never stopped. They are not counted in the tag/state summary or in
+  `days`.
+* The initial state is `vacation`; `-s` is blocked while a pomo or flow is running.
   Switching to the state that is already active is a no-op and writes nothing
   to `states`.
 * `-l` groups by tag by default; `s` switches to state (the state at the
-  record's start time).
+  record's start time). Stopped flows are included like any other completed
+  session; they have no fixed target.
 * Ranges >= 2 weeks also print the `days` histogram: hourly by default, or
   "hour x state" with `s`.
 
@@ -343,14 +357,14 @@ pomo/
   completion.py shell completion (argcomplete)
   i18n.py       en/zh message tables (the only Chinese strings in the code)
   duration.py   duration parsing (25 / 90m / 1.5h / 1h30m)
-  session.py    single-instance check, background process control, rendering
-  timer.py      background timer (_run), popup at the end, writes done
+  session.py    single-instance check, background control, flow stop, rendering
+  timer.py      background runner (_run): pomodoro popup or flow wait
   notify.py     cross-platform blocking notifications
   stats.py      lookup stats, incremental days table, state machine
   db.py         sqlite schema, paths and metadata
 ```
 
-The version lives in `pyproject.toml` (`version = "0.1.0"`); at runtime
+The version lives in `pyproject.toml` (`version = "0.2.0"`); at runtime
 `pomo/__init__.py` reads it via `importlib.metadata.version("pomo-timer")` and
 falls back to the same literal when running from a source checkout.
 
@@ -373,7 +387,7 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. tag and push; the workflow runs tests -> build -> twine check -> PyPI
-git tag v0.1.0
+git tag v0.2.0
 git push origin main --tags
 ```
 
