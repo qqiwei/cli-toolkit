@@ -72,3 +72,5 @@ jobs:
           path: dist/
       - name: publish (trusted publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
