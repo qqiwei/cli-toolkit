@@ -370,7 +370,7 @@ pomo/
   db.py         sqlite schema, paths and metadata
 ```
 
-The version lives in `pyproject.toml` (`version = "0.2.0"`); at runtime
+The version lives in `pyproject.toml` (`version = "0.2.1"`); at runtime
 `pomo/__init__.py` reads it via `importlib.metadata.version("pomo-timer")` and
 falls back to the same literal when running from a source checkout.
 
@@ -393,7 +393,7 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. tag and push; the workflow runs tests -> build -> twine check -> PyPI
-git tag pomo-v0.2.0
+git tag pomo-v0.2.1
 git push origin main --tags
 ```
 

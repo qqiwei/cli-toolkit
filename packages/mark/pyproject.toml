@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mark-stash"
-version = "0.1.0"
+version = "0.1.1"
 description = "A tiny one-line note list with an fzf picker and clipboard copy"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -142,7 +142,7 @@ rm -r ~/.local/share/mark                    # Linux
 publishing 上传（不需要 API token）：
 
 ```sh
-git tag mark-v0.1.0
+git tag mark-v0.1.1
 git push origin main --tags
 ```
 

@@ -339,7 +339,7 @@ pomo/
   db.py        sqlite 结构、路径与元信息
 ```
 
-版本号写在 `pyproject.toml`（`version = "0.2.0"`）；运行时 `pomo/__init__.py` 通过
+版本号写在 `pyproject.toml`（`version = "0.2.1"`）；运行时 `pomo/__init__.py` 通过
 `importlib.metadata.version("pomo-timer")` 读取安装出来的版本，源码直跑时回退到同一个字面量。
 
 ## 发布（维护者）
@@ -360,7 +360,7 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. 打 tag 并推送，workflow 会跑测试 -> 构建 -> twine check -> 上传 PyPI
-git tag pomo-v0.2.0
+git tag pomo-v0.2.1
 git push origin main --tags
 ```
 

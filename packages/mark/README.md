@@ -149,7 +149,7 @@ builds the sdist/wheel, checks the metadata and publishes with PyPI trusted
 publishing (no API token needed):
 
 ```sh
-git tag mark-v0.1.0
+git tag mark-v0.1.1
 git push origin main --tags
 ```
 
