@@ -65,8 +65,8 @@ cd packages/highlight && bash tests/test_highlight.sh   # also: zsh tests/test_h
 
 Publishing is per package and uses PyPI trusted publishing:
 
-* `pomo`: push a `pomo-v*` tag (`publish-pomo.yml`).
-* `mark`: push a `mark-v*` tag (`publish-mark.yml`).
+* `pomo`: push a `pomo-v*` tag (`publish.yml`).
+* `mark`: push a `mark-v*` tag (`publish.yml`).
 * `highlight`: no package; tests run on every push.
 
 ## License

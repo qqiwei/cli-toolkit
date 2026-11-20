@@ -155,7 +155,7 @@ git push origin main --tags
 
 Before the first release, add a pending publisher on PyPI: project
 `mark-stash`, owner `qqiwei`, repository `cli-toolkit`,
-workflow `publish-mark.yml`, environment `pypi`.
+workflow `publish.yml`, environment `pypi`.
 
 ## License
 

@@ -62,8 +62,8 @@ cd packages/highlight && bash tests/test_highlight.sh   # 也可以：zsh tests/
 
 按包发布，使用 PyPI trusted publishing：
 
-* `pomo`：推 `pomo-v*` tag（`publish-pomo.yml`）。
-* `mark`：推 `mark-v*` tag（`publish-mark.yml`）。
+* `pomo`：推 `pomo-v*` tag（`publish.yml`）。
+* `mark`：推 `mark-v*` tag（`publish.yml`）。
 * `highlight`：不打包，每次 push 跑测试。
 
 ## 许可证

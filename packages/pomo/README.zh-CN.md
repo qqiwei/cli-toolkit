@@ -364,13 +364,13 @@ git tag pomo-v0.2.0
 git push origin main --tags
 ```
 
-`.github/workflows/publish-pomo.yml` 的行为：
+`.github/workflows/publish.yml` 的行为：
 
 * `main` 分支和 PR：在 Python 3.11 / 3.13 / 3.14 上跑单元测试、构建、`twine check`、
   在干净 venv 里装 wheel 做一次 smoke test；
 * 推 `pomo-v*` tag：额外执行 `pypa/gh-action-pypi-publish`（OIDC trusted publishing，
   不需要把 token 放进 secrets）。首次发布前在 PyPI 的 *Publishing* 页面把
-  `qqiwei/cli-toolkit`、workflow `publish-pomo.yml` 与 environment `pypi` 绑定即可。
+  `qqiwei/cli-toolkit`、workflow `publish.yml` 与 environment `pypi` 绑定即可。
 
 手工发布（没有 CI 时）就是最后一行换成 `python3 -m twine upload dist/*`，
 认证用 `~/.pypirc` 或 `TWINE_USERNAME=__token__ TWINE_PASSWORD=pypi-...`。

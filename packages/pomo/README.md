@@ -397,14 +397,14 @@ git tag pomo-v0.2.0
 git push origin main --tags
 ```
 
-What `.github/workflows/publish-pomo.yml` does:
+What `.github/workflows/publish.yml` does:
 
 * `main` and pull requests: run the unit tests on Python 3.11 / 3.13 / 3.14,
   build, `twine check`, and install the wheel in a clean venv as a smoke test;
 * `v*` tags: additionally run `pypa/gh-action-pypi-publish` (OIDC trusted
   publishing, no token in secrets). Before the first release, bind
-  `qqiwei/cli-toolkit`, workflow `publish-pomo.yml`, and environment `pypi`
-  on PyPI's *Publishing* page.
+  `qqiwei/cli-toolkit`, workflow `publish.yml`, and environment `pypi` on
+  PyPI's *Publishing* page.
 
 Manual release (without CI): replace the last step with
 `python3 -m twine upload dist/*`, authenticating via `~/.pypirc` or

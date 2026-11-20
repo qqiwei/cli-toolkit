@@ -147,7 +147,7 @@ git push origin main --tags
 ```
 
 首次发布前在 PyPI 添加 pending publisher：项目 `mark-stash`、owner `qqiwei`、
-仓库 `cli-toolkit`、workflow `publish-mark.yml`、environment `pypi`。
+仓库 `cli-toolkit`、workflow `publish.yml`、environment `pypi`。
 
 ## 许可证
 
