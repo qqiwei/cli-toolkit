@@ -1,0 +1,154 @@
+# mark
+
+[English](README.md) | **简体中文**
+
+一个极简的命令行「随手记」清单：用 `mark <文本>` 记下一行，之后直接敲
+`mark`，像 fzf 一样模糊匹配，选中就复制到剪贴板。没有数据库、没有依赖——
+就是一个纯文本文件加 [`fzf`](https://github.com/junegunn/fzf)。
+
+```
+$ mark https://example.com/read-later
+$ mark 问一下 Alice 发票的事
+$ mark
+  > 问一下 Alice 发票的事            # 打开 fzf，输入几个字
+问一下 Alice 发票的事                # 回车：已复制到剪贴板
+```
+
+## 用途
+
+有时候只是想临时放一个链接、地址、单号或一句话。`mark` 把它存成一行，
+下次敲 `mark` 模糊找出来、回车即复制，可以直接粘贴到任何地方。
+
+## 依赖
+
+- Python 3.11+
+- `fzf`（可选；没有时退化为编号选择）
+- 剪贴板工具：macOS 用 `pbcopy`，Linux 用 `wl-copy` / `xclip` / `xsel`，
+  Windows 用 `clip`。一个都找不到时只把选中的内容打印出来。
+
+## 安装
+
+PyPI 发行名是 `mark-stash`，命令名仍然是 `mark`：
+
+```sh
+pipx install mark-stash          # 推荐：独立环境
+uv tool install mark-stash
+pip install --user mark-stash
+```
+
+升级 / 卸载（记录不会丢）：
+
+```sh
+pipx upgrade mark-stash
+pipx uninstall mark-stash
+```
+
+从源码安装：
+
+```sh
+git clone git@github.com:qqiwei/mark.git
+cd mark
+pipx install --editable .      # 改代码立即生效，命令仍是 mark
+# 或者不安装，直接跑：
+./mark --version
+```
+
+## 用法
+
+```sh
+mark 买牛奶、鸡蛋                  # 记录一行
+mark "https://example.com"       # 有空格或 shell 特殊字符时加引号
+mark                             # 模糊匹配并复制（回车），Esc 取消
+mark -l                          # 列出所有记录，最新的在前
+mark -d                          # 连续删除，Esc 退出
+mark -m                          # 选中一条并修改，回车保存，Esc 取消
+mark --path                      # 显示记录文件的位置
+mark -- -l                       # 记录以短横线开头的内容
+```
+
+说明：
+
+- 多个参数会用单个空格拼起来：`mark 买牛奶 鸡蛋` 记录的是 `买牛奶 鸡蛋`。
+- 一个参数里的换行会拆成多条记录：`mark "$(pbpaste)"` 会把剪贴板里每一行
+  分别记下来。
+- 记录已存在的行时，会把它移到最新位置，而不是产生重复。
+- `mark -d` 每删掉一条会继续等待下一条，并保留当前的 fzf 搜索词，可以连续
+  删除多条；按 Esc 才退出。列表删空时会自动退出。
+- `mark -m` 用同样的方式选中一条，然后重新打开 fzf，把原文预填在输入框里，
+  直接改完回车保存，按 Esc 取消。改成已存在的文本会去掉旧的重复行；改成空
+  内容会被拒绝，清单保持不变。
+- 取消选择（Esc / Ctrl-C）时退出码是 130。
+- 列表为空时直接运行 `mark` 会提示先记录，退出码 1。
+
+## 存储
+
+纯文本，一行一条，UTF-8，最新的在最后一行。文件权限是 `0600`，且放在仓库
+之外：
+
+| 平台 | 默认路径 |
+| --- | --- |
+| macOS | `~/Library/Application Support/mark/marks.txt` |
+| Linux / 其他 | `$XDG_DATA_HOME/mark/marks.txt`（通常是 `~/.local/share/mark/marks.txt`） |
+
+因为是纯文本，你可以直接编辑、用 `grep` 搜，或者跟笔记一起同步。仓库的
+`.gitignore` 忽略了 `*.txt`，所以它不会被误提交。
+
+### 环境变量
+
+| 变量 | 作用 |
+| --- | --- |
+| `MARK_FILE` | 换一个记录文件（支持 `~`） |
+| `MARK_FZF` | 指定别的选择器，代替 `fzf` |
+| `MARK_PROMPT` | 选择器的提示符（默认 `mark> `） |
+
+## 开发
+
+```sh
+git clone git@github.com:qqiwei/mark.git
+cd mark
+pipx install --editable .
+python3 -m unittest discover -s tests -v
+```
+
+目录结构：
+
+```
+mark_cli/
+  __init__.py   版本号读取
+  __main__.py   python -m mark_cli
+  cli.py        存储、选择器、剪贴板与 argparse 入口
+mark            源码启动器（把仓库根目录加进 sys.path）
+```
+
+测试会把 `MARK_FILE` 指向临时文件，不会动你的真实清单。
+
+## 卸载
+
+```sh
+pipx uninstall mark-stash
+```
+
+想连记录一起删掉：
+
+```sh
+rm -r ~/Library/Application\ Support/mark    # macOS
+rm -r ~/.local/share/mark                    # Linux
+```
+
+## 发布（维护者）
+
+版本号写在 `pyproject.toml`（`mark_cli/__init__.py` 里有同样的回退值）。推一个
+`v*` tag，workflow 会跑测试、构建、`twine check`，然后用 PyPI trusted
+publishing 上传（不需要 API token）：
+
+```sh
+git tag v0.1.0
+git push origin main --tags
+```
+
+首次发布前在 PyPI 添加 pending publisher：项目 `mark-stash`、owner `qqiwei`、
+仓库 `mark`、workflow `publish.yml`、environment `pypi`。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。
