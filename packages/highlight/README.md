@@ -31,8 +31,8 @@ you have colors, leaves the rest of the output untouched, and works well with
 Clone the repository and source `highlight.sh` from your shell rc:
 
 ```sh
-git clone git@github.com:qqiwei/highlight.git ~/codes/github/highlight
-echo '. ~/codes/github/highlight/highlight.sh' >> ~/.zshrc
+git clone git@github.com:qqiwei/cli-toolkit.git ~/codes/github/cli-toolkit
+echo '. ~/codes/github/cli-toolkit/packages/highlight/highlight.sh' >> ~/.zshrc
 exec zsh
 ```
 

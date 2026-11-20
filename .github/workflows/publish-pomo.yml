@@ -1,47 +1,31 @@
-name: release
+name: release pomo
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
+    tags: ["pomo-v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: test (python ${{ matrix.python-version }})
+  build:
+    name: build sdist + wheel
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.13", "3.14"]
+    defaults:
+      run:
+        working-directory: packages/pomo
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: "3.13"
       - name: install
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
       - name: unit tests
         run: python -m unittest discover -s tests -v
-
-  build:
-    name: build sdist + wheel
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - name: install build tools
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install build twine
       - name: build
         run: python -m build
       - name: check metadata
@@ -54,12 +38,12 @@ jobs:
           POMO_DB=/tmp/pomo-smoke.db /tmp/pomo-venv/bin/pomo --lang zh | head -1
       - uses: actions/upload-artifact@v7
         with:
-          name: dist
-          path: dist/
+          name: pomo-dist
+          path: packages/pomo/dist/
 
   publish:
     name: publish to PyPI
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/pomo-v')
     needs: build
     runs-on: ubuntu-latest
     environment: pypi
@@ -68,9 +52,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: dist
-          path: dist/
+          name: pomo-dist
+          path: packages/pomo/dist/
       - name: publish (trusted publishing)
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
+          packages-dir: packages/pomo/dist/
           skip-existing: true

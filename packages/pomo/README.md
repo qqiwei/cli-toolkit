@@ -341,8 +341,8 @@ The next `pomo -l` re-splits every completed record into `days`. When editing
 ## Development from source
 
 ```sh
-git clone git@github.com:qqiwei/pomo.git
-cd pomo
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/pomo
 
 # editable install (live edits, completion works too)
 pipx install --include-deps --editable .
@@ -393,17 +393,18 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. tag and push; the workflow runs tests -> build -> twine check -> PyPI
-git tag v0.2.0
+git tag pomo-v0.2.0
 git push origin main --tags
 ```
 
-What `.github/workflows/publish.yml` does:
+What `.github/workflows/publish-pomo.yml` does:
 
 * `main` and pull requests: run the unit tests on Python 3.11 / 3.13 / 3.14,
   build, `twine check`, and install the wheel in a clean venv as a smoke test;
 * `v*` tags: additionally run `pypa/gh-action-pypi-publish` (OIDC trusted
   publishing, no token in secrets). Before the first release, bind
-  `qqiwei/pomo` and environment `pypi` on PyPI's *Publishing* page.
+  `qqiwei/cli-toolkit`, workflow `publish-pomo.yml`, and environment `pypi`
+  on PyPI's *Publishing* page.
 
 Manual release (without CI): replace the last step with
 `python3 -m twine upload dist/*`, authenticating via `~/.pypirc` or

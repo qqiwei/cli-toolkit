@@ -33,10 +33,10 @@ dev = ["build>=1.0", "twine>=5.0"]
 mark = "mark_cli.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/qqiwei/mark"
-Repository = "https://github.com/qqiwei/mark"
-Issues = "https://github.com/qqiwei/mark/issues"
-Changelog = "https://github.com/qqiwei/mark/commits/main"
+Homepage = "https://github.com/qqiwei/cli-toolkit/tree/main/packages/mark"
+Repository = "https://github.com/qqiwei/cli-toolkit"
+Issues = "https://github.com/qqiwei/cli-toolkit/issues"
+Changelog = "https://github.com/qqiwei/cli-toolkit/commits/main/packages/mark"
 
 [tool.setuptools]
 packages = ["mark_cli"]

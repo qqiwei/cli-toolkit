@@ -28,8 +28,8 @@ $ grep -i fail build.log | highlight 'org.apache.camel'
 克隆仓库，然后在 shell 配置里 source `highlight.sh`：
 
 ```sh
-git clone git@github.com:qqiwei/highlight.git ~/codes/github/highlight
-echo '. ~/codes/github/highlight/highlight.sh' >> ~/.zshrc
+git clone git@github.com:qqiwei/cli-toolkit.git ~/codes/github/cli-toolkit
+echo '. ~/codes/github/cli-toolkit/packages/highlight/highlight.sh' >> ~/.zshrc
 exec zsh
 ```
 

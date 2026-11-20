@@ -48,8 +48,8 @@ pipx uninstall mark-stash
 From a source checkout:
 
 ```sh
-git clone git@github.com:qqiwei/mark.git
-cd mark
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/mark
 pipx install --editable .      # live edits, command available as `mark`
 # or run it without installing:
 ./mark --version
@@ -110,8 +110,8 @@ by accident.
 ## Development
 
 ```sh
-git clone git@github.com:qqiwei/mark.git
-cd mark
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/mark
 pipx install --editable .
 python3 -m unittest discover -s tests -v
 ```
@@ -149,13 +149,13 @@ builds the sdist/wheel, checks the metadata and publishes with PyPI trusted
 publishing (no API token needed):
 
 ```sh
-git tag v0.1.0
+git tag mark-v0.1.0
 git push origin main --tags
 ```
 
 Before the first release, add a pending publisher on PyPI: project
-`mark-stash`, owner `qqiwei`, repository `mark`, workflow `publish.yml`,
-environment `pypi`.
+`mark-stash`, owner `qqiwei`, repository `cli-toolkit`,
+workflow `publish-mark.yml`, environment `pypi`.
 
 ## License
 

@@ -312,8 +312,8 @@ UPDATE pomos SET days_done = 0 WHERE done = 1;
 ## 从源码开发
 
 ```sh
-git clone git@github.com:qqiwei/pomo.git
-cd pomo
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/pomo
 
 # 可编辑安装（改代码立即生效，补全也能用）
 pipx install --include-deps --editable .
@@ -345,7 +345,7 @@ pomo/
 ## 发布（维护者）
 
 PyPI 发行名是 `pomo-timer`，命令名是 `pomo`。发布分两步：先本地构建并检查，
-再推一个 `v*` tag 让 GitHub Actions 用 trusted publishing 上传。
+再推一个 `pomo-v*` tag 让 GitHub Actions 用 trusted publishing 上传。
 
 ```sh
 # 0. 改版本号（pyproject.toml 与 pomo/__init__.py 的回退值）
@@ -360,17 +360,17 @@ python3 -m twine upload --repository testpypi dist/*
 pipx install --index-url https://test.pypi.org/simple/ pomo-timer
 
 # 3. 打 tag 并推送，workflow 会跑测试 -> 构建 -> twine check -> 上传 PyPI
-git tag v0.2.0
+git tag pomo-v0.2.0
 git push origin main --tags
 ```
 
-`.github/workflows/publish.yml` 的行为：
+`.github/workflows/publish-pomo.yml` 的行为：
 
 * `main` 分支和 PR：在 Python 3.11 / 3.13 / 3.14 上跑单元测试、构建、`twine check`、
   在干净 venv 里装 wheel 做一次 smoke test；
-* 推 `v*` tag：额外执行 `pypa/gh-action-pypi-publish`（OIDC trusted publishing，
+* 推 `pomo-v*` tag：额外执行 `pypa/gh-action-pypi-publish`（OIDC trusted publishing，
   不需要把 token 放进 secrets）。首次发布前在 PyPI 的 *Publishing* 页面把
-  `qqiwei/pomo` 与 environment `pypi` 绑定即可。
+  `qqiwei/cli-toolkit`、workflow `publish-pomo.yml` 与 environment `pypi` 绑定即可。
 
 手工发布（没有 CI 时）就是最后一行换成 `python3 -m twine upload dist/*`，
 认证用 `~/.pypirc` 或 `TWINE_USERNAME=__token__ TWINE_PASSWORD=pypi-...`。

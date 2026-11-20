@@ -35,10 +35,10 @@ dev = ["build>=1.0", "twine>=5.0"]
 pomo = "pomo.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/qqiwei/pomo"
-Repository = "https://github.com/qqiwei/pomo"
-Issues = "https://github.com/qqiwei/pomo/issues"
-Changelog = "https://github.com/qqiwei/pomo/commits/main"
+Homepage = "https://github.com/qqiwei/cli-toolkit/tree/main/packages/pomo"
+Repository = "https://github.com/qqiwei/cli-toolkit"
+Issues = "https://github.com/qqiwei/cli-toolkit/issues"
+Changelog = "https://github.com/qqiwei/cli-toolkit/commits/main/packages/pomo"
 
 [tool.setuptools]
 packages = ["pomo"]

@@ -46,8 +46,8 @@ pipx uninstall mark-stash
 从源码安装：
 
 ```sh
-git clone git@github.com:qqiwei/mark.git
-cd mark
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/mark
 pipx install --editable .      # 改代码立即生效，命令仍是 mark
 # 或者不安装，直接跑：
 ./mark --version
@@ -104,8 +104,8 @@ mark -- -l                       # 记录以短横线开头的内容
 ## 开发
 
 ```sh
-git clone git@github.com:qqiwei/mark.git
-cd mark
+git clone git@github.com:qqiwei/cli-toolkit.git
+cd cli-toolkit/packages/mark
 pipx install --editable .
 python3 -m unittest discover -s tests -v
 ```
@@ -138,16 +138,16 @@ rm -r ~/.local/share/mark                    # Linux
 ## 发布（维护者）
 
 版本号写在 `pyproject.toml`（`mark_cli/__init__.py` 里有同样的回退值）。推一个
-`v*` tag，workflow 会跑测试、构建、`twine check`，然后用 PyPI trusted
+`mark-v*` tag，workflow 会跑测试、构建、`twine check`，然后用 PyPI trusted
 publishing 上传（不需要 API token）：
 
 ```sh
-git tag v0.1.0
+git tag mark-v0.1.0
 git push origin main --tags
 ```
 
 首次发布前在 PyPI 添加 pending publisher：项目 `mark-stash`、owner `qqiwei`、
-仓库 `mark`、workflow `publish.yml`、environment `pypi`。
+仓库 `cli-toolkit`、workflow `publish-mark.yml`、environment `pypi`。
 
 ## 许可证
 
