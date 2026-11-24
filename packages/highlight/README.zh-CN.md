@@ -65,6 +65,8 @@ echo 'error errors' | highlight -w error
 - 每个位置按参数顺序尝试，第一个匹配的模式生效，所以把更具体的模式放前面。
 - `--` 结束选项解析：`highlight -- -i` 会高亮字面量 `-i`。
 - `highlight` 从 stdin 读取，所以不接管道直接运行会打印用法。
+- 在终端里 `--help` 是彩色的；设置 `NO_COLOR` 会关闭颜色，
+  `CLICOLOR_FORCE=1` 可以在管道里也强制彩色。
 - 退出码：`0` 成功，`1` 配置/运行错误，`2` 用法错误。
 
 ## 配色

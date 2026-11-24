@@ -60,11 +60,17 @@ pipx install --editable .      # live edits, command available as `mark`
 ```sh
 mark buy milk, eggs            # record a line
 mark "https://example.com"     # quote spaces and shell characters
-mark                           # fuzzy-pick and copy (Enter), cancel with Esc
+mark                           # fuzzy-pick and copy (Enter); Ctrl-D/Ctrl-E twice to delete/edit
 mark -l                        # list marks, newest first
+mark -l PATTERN                # list only marks containing PATTERN
 mark -d                        # delete repeatedly; Esc quits
-mark -m                        # pick a mark and edit it; Enter saves, Esc cancels
-mark --path                    # print where the mark file lives
+mark -d PATTERN                # delete every mark containing PATTERN
+mark -e                        # edit repeatedly; Esc quits
+mark -e OLD NEW                # replace OLD with NEW in every mark
+mark -p                        # print where the mark file lives
+mark -p PATH                   # copy marks there and use PATH from now on
+mark -v                        # print the version
+mark -h                        # help plus dependency status
 mark -- -l                     # record a line that starts with a dash
 ```
 
@@ -75,13 +81,40 @@ Notes:
   `mark "$(pbpaste)"` records each pasted line separately.
 - Recording an existing line moves it to the newest position instead of
   creating a duplicate.
+- `mark -l PATTERN` filters the list by a literal substring, keeping the
+  newest-first order. It prints nothing and exits 0 when no mark matches; an
+  empty pattern is rejected.
 - `mark -d` stays open after each deletion (and keeps the current fzf query),
   so several marks can be removed in a row; press Esc to stop. If the list
   becomes empty it exits by itself.
-- `mark -m` picks a line the same way, then re-opens fzf with that text
+- `mark -d PATTERN` skips the picker and deletes every mark that contains
+  `PATTERN` as a literal substring. An empty pattern is rejected.
+- `mark -e` picks a line the same way, then re-opens fzf with that text
   pre-filled in the prompt: edit it in place, press Enter to save, or Esc to
-  cancel. Editing a line into text that already exists drops the older
-  duplicate; an empty line is rejected and nothing changes.
+  cancel. After a save the picker re-opens with the current query, so several
+  marks can be edited in a row; press Esc to stop. Editing a line into text
+  that already exists drops the older duplicate; an empty line is rejected and
+  nothing changes.
+- `mark -e OLD NEW` skips the picker and replaces every literal occurrence of
+  `OLD` with `NEW` in every mark. If the result creates a duplicate, the newer
+  copy is kept; if `NEW` is empty, lines that become empty are removed. An
+  empty `OLD` is rejected.
+- `mark -p PATH` copies the current mark file to `PATH` and remembers it as
+  the new location. If `PATH` already exists, a newer destination is refused;
+  an older destination asks `[y/N]` before overwriting. If the current file
+  does not exist yet, no copy is made: a missing `PATH` is created empty, while
+  an existing `PATH` is simply adopted. `MARK_FILE` still overrides the saved
+  path, so unset it before using `-p PATH`.
+- `mark -h` prints the normal help and then checks this machine for Python,
+  `fzf`, clipboard tools and `readline`; the `fzf` line also says whether
+  `readline` is available as the non-fzf fallback.
+- While picking with plain `mark`, press Ctrl-D twice to delete the selected
+  mark or Ctrl-E twice to edit it. The first press turns the prompt into
+  `delete?> ` / `edit?> ` and shows `delete> <text>` / `edit> <text>` in
+  the header; the second press on the same item performs the action. The picker
+  reopens afterwards, so you can keep browsing or delete several marks; Esc /
+  Ctrl-C still cancels. (Ctrl-M is not used for edit because it is the same
+  key as Enter in a terminal.)
 - When `mark` is cancelled (Esc / Ctrl-C) it exits with status 130.
 - Running `mark` with no arguments and an empty list prints a hint and exits 1.
 
@@ -94,6 +127,11 @@ and lives outside the repository:
 | --- | --- |
 | macOS | `~/Library/Application Support/mark/marks.txt` |
 | Linux / others | `$XDG_DATA_HOME/mark/marks.txt` (usually `~/.local/share/mark/marks.txt`) |
+
+After `mark -p PATH`, the chosen path is saved in a `path` file next to the
+default `marks.txt` (for example
+`~/Library/Application Support/mark/path`). Delete that file to return to the
+default location. `MARK_FILE` takes precedence over the saved path.
 
 Because it is a plain text file you can edit it by hand, `grep` it, or sync it
 with your notes. The repository ignores `*.txt`, so it can never be committed
@@ -123,6 +161,7 @@ mark_cli/
   __init__.py   version lookup
   __main__.py   python -m mark_cli
   cli.py        storage, picker, clipboard and the argparse entry point
+  keypress.py   fzf Ctrl-D / Ctrl-E two-press confirmation helper
 mark            source launcher (adds the repo root to sys.path)
 ```
 
@@ -149,7 +188,7 @@ builds the sdist/wheel, checks the metadata and publishes with PyPI trusted
 publishing (no API token needed):
 
 ```sh
-git tag mark-v0.1.1
+git tag mark-v0.2.0
 git push origin main --tags
 ```
 

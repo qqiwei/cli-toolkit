@@ -58,11 +58,17 @@ pipx install --editable .      # 改代码立即生效，命令仍是 mark
 ```sh
 mark 买牛奶、鸡蛋                  # 记录一行
 mark "https://example.com"       # 有空格或 shell 特殊字符时加引号
-mark                             # 模糊匹配并复制（回车），Esc 取消
+mark                             # 模糊匹配并复制（回车）；Ctrl-D/Ctrl-E 按两次可删除/编辑
 mark -l                          # 列出所有记录，最新的在前
+mark -l PATTERN                  # 只列出包含 PATTERN 的记录
 mark -d                          # 连续删除，Esc 退出
-mark -m                          # 选中一条并修改，回车保存，Esc 取消
-mark --path                      # 显示记录文件的位置
+mark -d PATTERN                  # 删除所有包含 PATTERN 的行
+mark -e                          # 连续编辑，Esc 退出
+mark -e OLD NEW                  # 把所有行里的 OLD 替换为 NEW
+mark -p                          # 显示记录文件的位置
+mark -p PATH                     # 把记录复制到 PATH，以后使用新路径
+mark -v                          # 显示版本
+mark -h                          # 帮助和依赖检查
 mark -- -l                       # 记录以短横线开头的内容
 ```
 
@@ -72,11 +78,31 @@ mark -- -l                       # 记录以短横线开头的内容
 - 一个参数里的换行会拆成多条记录：`mark "$(pbpaste)"` 会把剪贴板里每一行
   分别记下来。
 - 记录已存在的行时，会把它移到最新位置，而不是产生重复。
+- `mark -l PATTERN` 按字面子串筛选列表，仍然最新的在前。没有匹配时输出为空、
+  退出码 0；空的 PATTERN 会被拒绝。
 - `mark -d` 每删掉一条会继续等待下一条，并保留当前的 fzf 搜索词，可以连续
   删除多条；按 Esc 才退出。列表删空时会自动退出。
-- `mark -m` 用同样的方式选中一条，然后重新打开 fzf，把原文预填在输入框里，
-  直接改完回车保存，按 Esc 取消。改成已存在的文本会去掉旧的重复行；改成空
-  内容会被拒绝，清单保持不变。
+- `mark -d PATTERN` 不打开选择器，直接删除所有包含 `PATTERN` 的行（按字面量
+  子串匹配）。空的 PATTERN 会被拒绝。
+- `mark -e` 用同样的方式选中一条，然后重新打开 fzf，把原文预填在输入框里，
+  直接改完回车保存，按 Esc 取消。保存后选择器会带着当前搜索词重新打开，可以
+  连续编辑多条；按 Esc 停止。改成已存在的文本会去掉旧的重复行；改成空内容会
+  被拒绝，清单保持不变。
+- `mark -e OLD NEW` 不打开选择器，直接把所有行里每一处字面量 `OLD` 替换成
+  `NEW`。如果替换后产生重复，保留较新的那条；如果 `NEW` 为空，替换后变成空行
+  的记录会被删除。空的 `OLD` 会被拒绝。
+- `mark -p PATH` 会把当前记录文件复制到 `PATH`，并记住新的位置。如果 `PATH`
+  已存在：目标文件更新时拒绝覆盖；目标文件更早时询问 `[y/N]` 再决定。当前
+  记录文件还不存在时不会复制：目标不存在就创建一个空文件，目标已存在则直接
+  改用目标文件。`MARK_FILE` 仍然优先于保存的路径，所以使用 `-p PATH` 前需要
+  先取消该环境变量。
+- `mark -h` 在普通帮助之后，会检查本机的 Python、`fzf`、剪贴板工具和
+  `readline`；`fzf` 那一行还会说明没有 fzf 时 `readline` 是否可用。
+- 直接运行 `mark` 选择时，可以按两次 Ctrl-D 删除选中的记录，或按两次 Ctrl-E
+  编辑它。第一次按下会把提示符变成 `delete?> ` / `edit?> `，并在标题栏显示
+  `delete> <文本>` / `edit> <文本>`；在同一个条目上再按一次才会执行操作。
+  操作后选择器会重新打开，可以继续浏览或连续删除多条；Esc / Ctrl-C 仍然是取消。
+  没有用 Ctrl-M 作为编辑键，因为终端里它就是回车键。
 - 取消选择（Esc / Ctrl-C）时退出码是 130。
 - 列表为空时直接运行 `mark` 会提示先记录，退出码 1。
 
@@ -89,6 +115,10 @@ mark -- -l                       # 记录以短横线开头的内容
 | --- | --- |
 | macOS | `~/Library/Application Support/mark/marks.txt` |
 | Linux / 其他 | `$XDG_DATA_HOME/mark/marks.txt`（通常是 `~/.local/share/mark/marks.txt`） |
+
+执行 `mark -p PATH` 后，选中的路径会保存到默认 `marks.txt` 旁边的 `path`
+文件里（例如 `~/Library/Application Support/mark/path`）。删除这个 `path`
+文件即可回到默认位置。`MARK_FILE` 的优先级高于保存的路径。
 
 因为是纯文本，你可以直接编辑、用 `grep` 搜，或者跟笔记一起同步。仓库的
 `.gitignore` 忽略了 `*.txt`，所以它不会被误提交。
@@ -117,6 +147,7 @@ mark_cli/
   __init__.py   版本号读取
   __main__.py   python -m mark_cli
   cli.py        存储、选择器、剪贴板与 argparse 入口
+  keypress.py   fzf 的 Ctrl-D / Ctrl-E 两次确认助手
 mark            源码启动器（把仓库根目录加进 sys.path）
 ```
 
@@ -142,7 +173,7 @@ rm -r ~/.local/share/mark                    # Linux
 publishing 上传（不需要 API token）：
 
 ```sh
-git tag mark-v0.1.1
+git tag mark-v0.2.0
 git push origin main --tags
 ```
 

@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [pomo, mark]
+        package: [pomo, mark, clipboard]
         python-version: ["3.11", "3.13", "3.14"]
     defaults:
       run:
@@ -49,3 +49,22 @@ jobs:
           sudo apt-get install -y zsh
       - name: run tests
         run: ${{ matrix.shell }} tests/test_highlight.sh
+
+  drop:
+    name: drop (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/drop
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_drop.sh

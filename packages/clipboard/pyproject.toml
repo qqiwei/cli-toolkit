@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clipboard-stash"
+version = "0.1.0"
+description = "An fzf-powered clipboard history for the command line"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "neo", email = "qqiwei@users.noreply.github.com" }]
+keywords = ["clipboard", "fzf", "cli", "productivity"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Utilities",
+]
+
+[project.optional-dependencies]
+dev = ["build>=1.0", "twine>=5.0"]
+
+[project.scripts]
+clipboard = "clipboard_cli.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/qqiwei/cli-toolkit/tree/main/packages/clipboard"
+Repository = "https://github.com/qqiwei/cli-toolkit"
+Issues = "https://github.com/qqiwei/cli-toolkit/issues"
+Changelog = "https://github.com/qqiwei/cli-toolkit/commits/main/packages/clipboard"
+
+[tool.setuptools]
+packages = ["clipboard_cli"]

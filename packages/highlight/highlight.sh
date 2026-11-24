@@ -12,17 +12,28 @@
 HIGHLIGHT_VERSION="0.1.0"
 
 _highlight_usage() {
-    cat <<'EOF'
-usage: YOUR_COMMAND | highlight [-i] [-w] [-r] PATTERN...
-  -i  ignore case (default: case-sensitive)
-  -w  match whole words only (default: substring)
-  -r  treat PATTERN as a Perl regular expression (default: literal)
-  -h  show this help
+    # $1 is the stream to inspect (1 for stdout, 2 for stderr).
+    local _hl_c_reset='' _hl_c_heading='' _hl_c_cmd='' _hl_c_flag='' _hl_c_meta='' _hl_c_env=''
+    if [ -z "${NO_COLOR:-}" ] &&
+        { [ "${CLICOLOR_FORCE:-0}" != "0" ] || [ -t "${1:-1}" ]; }; then
+        _hl_c_reset=$'\033[0m'
+        _hl_c_heading=$'\033[1;34m'
+        _hl_c_cmd=$'\033[1;35m'
+        _hl_c_flag=$'\033[1;32m'
+        _hl_c_meta=$'\033[1;33m'
+        _hl_c_env=$'\033[1;36m'
+    fi
 
-Colors come from H_COLORS_FG and H_COLORS_BG (comma separated ANSI
-sequences).  When both are set they are paired by index; otherwise the
-built-in dark palette is used.  See the README for examples.
-EOF
+    printf '%s\n' \
+        "${_hl_c_heading}usage:${_hl_c_reset} YOUR_COMMAND | ${_hl_c_cmd}highlight${_hl_c_reset} [${_hl_c_flag}-i${_hl_c_reset}] [${_hl_c_flag}-w${_hl_c_reset}] [${_hl_c_flag}-r${_hl_c_reset}] ${_hl_c_meta}PATTERN...${_hl_c_reset}" \
+        "  ${_hl_c_flag}-i${_hl_c_reset}  ignore case (default: case-sensitive)" \
+        "  ${_hl_c_flag}-w${_hl_c_reset}  match whole words only (default: substring)" \
+        "  ${_hl_c_flag}-r${_hl_c_reset}  treat ${_hl_c_meta}PATTERN${_hl_c_reset} as a Perl regular expression (default: literal)" \
+        "  ${_hl_c_flag}-h${_hl_c_reset}  show this help" \
+        "" \
+        "Colors come from ${_hl_c_env}H_COLORS_FG${_hl_c_reset} and ${_hl_c_env}H_COLORS_BG${_hl_c_reset} (comma separated ANSI" \
+        "sequences).  When both are set they are paired by index; otherwise the" \
+        "built-in dark palette is used.  See the README for examples."
 }
 
 _highlight_csv_lines() {
@@ -73,7 +84,7 @@ highlight() {
                         h) _highlight_usage; return 0 ;;
                         *)
                             printf 'highlight: unknown option -- %s\n' "$_hl_char" >&2
-                            _highlight_usage >&2
+                            _highlight_usage 2 >&2
                             return 2
                             ;;
                     esac
@@ -91,7 +102,7 @@ highlight() {
     fi
 
     if [ "$#" -eq 0 ]; then
-        _highlight_usage >&2
+        _highlight_usage 2 >&2
         return 2
     fi
 

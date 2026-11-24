@@ -70,6 +70,8 @@ Notes:
   patterns first.
 - `--` ends option parsing: `highlight -- -i` highlights the literal `-i`.
 - `highlight` reads from stdin, so calling it without a pipe prints the usage.
+- `--help` is colorized on a terminal; `NO_COLOR` disables the colors and
+  `CLICOLOR_FORCE=1` forces them even in a pipe.
 - Exit codes: `0` success, `1` configuration/runtime error, `2` usage error.
 
 ## Colors

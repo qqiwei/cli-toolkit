@@ -193,6 +193,18 @@ rc=$?
 check_eq "-h exits 0" "$rc" "0"
 check_contains "-h prints usage" "$out" "usage:"
 
+# Help is plain when piped, colored with CLICOLOR_FORCE, plain with NO_COLOR.
+check_not_contains "piped help has no ANSI colors" "$out" $'\033['
+out=$(CLICOLOR_FORCE=1 highlight -h)
+check_contains "CLICOLOR_FORCE colors the usage line" "$out" $'\033[1;34musage:'
+check_contains "CLICOLOR_FORCE colors the flags" "$out" $'\033[1;32m-i'
+check_contains "CLICOLOR_FORCE colors the metavar" "$out" $'\033[1;33mPATTERN...'
+check_eq "colors do not change the help text" \
+    "$(printf '%s\n' "$out" | strip_ansi)" \
+    "$(highlight -h)"
+out=$(NO_COLOR=1 CLICOLOR_FORCE=1 highlight -h)
+check_not_contains "NO_COLOR wins over CLICOLOR_FORCE" "$out" $'\033['
+
 out=$(highlight --version)
 check_contains "--version prints the version" "$out" "highlight 0.1.0"
 
