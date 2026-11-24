@@ -126,6 +126,20 @@ PYTHONPATH=. python3 -m unittest discover -s tests -v
 
 测试使用假的剪贴板和 fzf 命令，不会碰真实剪贴板或历史。
 
+## 发布
+
+版本号写在 `pyproject.toml`（`clipboard_cli/__init__.py` 里有回退值）。推一个
+`clipboard-v*` tag，workflow 会跑测试、构建 sdist/wheel、检查元数据，并通过
+PyPI trusted publishing 发布（不需要 API token）：
+
+```sh
+git tag clipboard-v0.1.0
+git push origin main --tags
+```
+
+首次发布前，在 PyPI 添加 pending publisher：项目 `clipboard-stash`，owner
+`qqiwei`，仓库 `cli-toolkit`，workflow `publish.yml`，环境 `pypi`。
+
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。

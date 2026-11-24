@@ -1,8 +1,8 @@
 PYTHON ?= python3
 
-.PHONY: test test-pomo test-mark test-clipboard test-highlight test-drop test-filepath
+.PHONY: test test-pomo test-mark test-clipboard test-highlight test-drop test-filepath test-letter
 
-test: test-pomo test-mark test-clipboard test-highlight test-drop test-filepath
+test: test-pomo test-mark test-clipboard test-highlight test-drop test-filepath test-letter
 
 test-pomo:
 	cd packages/pomo && PYTHONPATH=. $(PYTHON) -m unittest discover -s tests -v
@@ -21,3 +21,6 @@ test-drop:
 
 test-filepath:
 	bash packages/filepath/tests/test_filepath.sh
+
+test-letter:
+	bash packages/letter/tests/test_letter_cases.sh

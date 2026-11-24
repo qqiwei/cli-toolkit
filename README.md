@@ -13,6 +13,7 @@ Each tool keeps its own package, tests and release metadata under `packages/`.
 | [`highlight`](packages/highlight/README.md) | `highlight` | — | Colorize several patterns in piped output |
 | [`drop`](packages/drop/README.md) | `drop` | — | Remove patterns from piped, multi-line output |
 | [`filepath`](packages/filepath/README.md) | `filepath` / `fp` | — | Fzf-powered file-path picker with Ctrl+A select-all + clipboard copy |
+| [`letter`](packages/letter/README.md) | `to_upper` / `to_lower` | — | Convert text to all uppercase or all lowercase |
 
 ## Install
 
@@ -22,21 +23,17 @@ working:
 ```sh
 pipx install --include-deps pomo-timer
 pipx install mark-stash
+pipx install clipboard-stash
 ```
 
-`clipboard` is installed from this checkout for now (it is not on PyPI yet):
-
-```sh
-pipx install --editable ~/codes/github/cli-toolkit/packages/clipboard
-```
-
-`highlight` and `drop` are shell functions; clone this repository and source
-them:
+`highlight`, `drop` and `letter` are shell functions; clone this repository and
+source them:
 
 ```sh
 git clone git@github.com:qqiwei/cli-toolkit.git ~/codes/github/cli-toolkit
 echo '. ~/codes/github/cli-toolkit/packages/highlight/highlight.sh' >> ~/.zshrc
 echo '. ~/codes/github/cli-toolkit/packages/drop/drop.sh' >> ~/.zshrc
+echo '. ~/codes/github/cli-toolkit/packages/letter/letter_cases.sh' >> ~/.zshrc
 ```
 
 `filepath` is also a shell function — source it to get the `filepath` command
@@ -58,7 +55,8 @@ cli-toolkit/
   packages/clipboard/   Python package + tests (clipboard-stash)
   packages/highlight/   highlight.sh + shell tests
   packages/drop/        drop.sh + shell tests
-  packages/filepath/   filepath.sh + shell tests
+  packages/filepath/    filepath.sh + shell tests
+  packages/letter/      letter_cases.sh + shell tests
   .github/workflows/    CI and per-package PyPI publishing
 ```
 
@@ -83,6 +81,7 @@ cd packages/clipboard && pipx install --editable . && python3 -m unittest discov
 cd packages/highlight && bash tests/test_highlight.sh   # also: zsh tests/test_highlight.sh
 cd packages/drop && bash tests/test_drop.sh             # also: zsh tests/test_drop.sh
 cd packages/filepath && bash tests/test_filepath.sh     # also: zsh tests/test_filepath.sh
+cd packages/letter && bash tests/test_letter_cases.sh   # also: zsh tests/test_letter_cases.sh
 ```
 
 ## Releasing
@@ -91,10 +90,11 @@ Publishing is per package and uses PyPI trusted publishing:
 
 * `pomo`: push a `pomo-v*` tag (`publish.yml`).
 * `mark`: push a `mark-v*` tag (`publish.yml`).
-* `clipboard`: not published yet; tests run on every push.
+* `clipboard`: push a `clipboard-v*` tag (`publish.yml`).
 * `highlight`: no package; tests run on every push.
 * `drop`: no package; tests run on every push.
 * `filepath`: no package; tests run on every push.
+* `letter`: no package; tests run on every push.
 
 ## License
 

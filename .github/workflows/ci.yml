@@ -68,3 +68,41 @@ jobs:
           sudo apt-get install -y zsh
       - name: run tests
         run: ${{ matrix.shell }} tests/test_drop.sh
+
+  filepath:
+    name: filepath (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/filepath
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_filepath.sh
+
+  letter:
+    name: letter (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/letter
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_letter_cases.sh

@@ -137,6 +137,22 @@ PYTHONPATH=. python3 -m unittest discover -s tests -v
 Tests use fake clipboard and fzf commands, so they never touch the real
 clipboard or history.
 
+## Releasing
+
+The version lives in `pyproject.toml` (with a fallback in
+`clipboard_cli/__init__.py`). Push a `clipboard-v*` tag and the workflow runs
+the tests, builds the sdist/wheel, checks the metadata and publishes with PyPI
+trusted publishing (no API token needed):
+
+```sh
+git tag clipboard-v0.1.0
+git push origin main --tags
+```
+
+Before the first release, add a pending publisher on PyPI: project
+`clipboard-stash`, owner `qqiwei`, repository `cli-toolkit`,
+workflow `publish.yml`, environment `pypi`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

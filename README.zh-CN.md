@@ -13,6 +13,7 @@
 | [`highlight`](packages/highlight/README.zh-CN.md) | `highlight` | — | 给管道输出里的多个关键词上色 |
 | [`drop`](packages/drop/README.zh-CN.md) | `drop` | — | 从管道传入的多行输出里删除指定内容 |
 | [`filepath`](packages/filepath/README.zh-CN.md) | `filepath` / `fp` | — | 基于 fzf 的文件路径选择器，Ctrl+A 全选并复制到剪贴板 |
+| [`letter`](packages/letter/README.zh-CN.md) | `to_upper` / `to_lower` | — | 把文本全部转换为大写或小写 |
 
 ## 安装
 
@@ -21,20 +22,16 @@ Python 工具仍然单独发布，已有安装方式不变：
 ```sh
 pipx install --include-deps pomo-timer
 pipx install mark-stash
+pipx install clipboard-stash
 ```
 
-`clipboard` 目前从本仓库源码安装（尚未发布到 PyPI）：
-
-```sh
-pipx install --editable ~/codes/github/cli-toolkit/packages/clipboard
-```
-
-`highlight` 和 `drop` 都是 shell 函数，克隆本仓库后 source 即可：
+`highlight`、`drop` 和 `letter` 都是 shell 函数，克隆本仓库后 source 即可：
 
 ```sh
 git clone git@github.com:qqiwei/cli-toolkit.git ~/codes/github/cli-toolkit
 echo '. ~/codes/github/cli-toolkit/packages/highlight/highlight.sh' >> ~/.zshrc
 echo '. ~/codes/github/cli-toolkit/packages/drop/drop.sh' >> ~/.zshrc
+echo '. ~/codes/github/cli-toolkit/packages/letter/letter_cases.sh' >> ~/.zshrc
 ```
 
 `filepath` 也是 shell 函数，source 后即可使用 `filepath` 命令和 `fp` 别名：
@@ -54,7 +51,8 @@ cli-toolkit/
   packages/clipboard/   Python 包与测试（clipboard-stash）
   packages/highlight/   highlight.sh 与 shell 测试
   packages/drop/        drop.sh 与 shell 测试
-  packages/filepath/   filepath.sh 与 shell 测试
+  packages/filepath/    filepath.sh 与 shell 测试
+  packages/letter/      letter_cases.sh 与 shell 测试
   .github/workflows/    CI 与按包的 PyPI 发布
 ```
 
@@ -78,6 +76,7 @@ cd packages/clipboard && pipx install --editable . && python3 -m unittest discov
 cd packages/highlight && bash tests/test_highlight.sh   # 也可以：zsh tests/test_highlight.sh
 cd packages/drop && bash tests/test_drop.sh             # 也可以：zsh tests/test_drop.sh
 cd packages/filepath && bash tests/test_filepath.sh     # 也可以：zsh tests/test_filepath.sh
+cd packages/letter && bash tests/test_letter_cases.sh   # 也可以：zsh tests/test_letter_cases.sh
 ```
 
 ## 发布
@@ -86,10 +85,11 @@ cd packages/filepath && bash tests/test_filepath.sh     # 也可以：zsh tests/
 
 * `pomo`：推 `pomo-v*` tag（`publish.yml`）。
 * `mark`：推 `mark-v*` tag（`publish.yml`）。
-* `clipboard`：尚未发布，每次 push 跑测试。
+* `clipboard`：推 `clipboard-v*` tag（`publish.yml`）。
 * `highlight`：不打包，每次 push 跑测试。
 * `drop`：不打包，每次 push 跑测试。
 * `filepath`：不打包，每次 push 跑测试。
+* `letter`：不打包，每次 push 跑测试。
 
 ## 许可证
 
