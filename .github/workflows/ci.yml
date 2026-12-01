@@ -1,0 +1,135 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  picker:
+    name: shared picker is in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: check generated copies
+        run: make check-picker
+
+  python:
+    name: ${{ matrix.package }} (python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [pomo, mark, clipboard]
+        python-version: ["3.11", "3.13", "3.14"]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: unit tests
+        run: python -m unittest discover -s tests -v
+
+  highlight:
+    name: highlight (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/highlight
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_highlight.sh
+
+  drop:
+    name: drop (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/drop
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_drop.sh
+
+  filepath:
+    name: filepath (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/filepath
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_filepath.sh
+
+  caff:
+    name: caff (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/caff
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_caff.sh
+
+  letter:
+    name: letter (${{ matrix.shell }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [bash, zsh]
+    defaults:
+      run:
+        working-directory: packages/letter
+    steps:
+      - uses: actions/checkout@v7
+      - name: install zsh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh
+      - name: run tests
+        run: ${{ matrix.shell }} tests/test_letter_cases.sh

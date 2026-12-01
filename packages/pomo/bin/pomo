@@ -1,0 +1,6 @@
+#!/bin/sh
+# Run pomo straight from the repository without installing it.
+# Usage: ./bin/pomo 25 -t study
+set -e
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m pomo "$@"
